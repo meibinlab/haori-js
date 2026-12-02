@@ -2,7 +2,7 @@
 
 Haori.js は、HTML 属性を中心にして動的な UI を実現する軽量なライブラリです。JavaScript をほとんど書かずに、データバインディング、条件分岐、繰り返し処理、フォームの双方向バインディング、サーバー通信などを HTML 属性で宣言できます。
 
-バージョン: 0.70.1
+バージョン: 0.71.0
 
 ---
 
@@ -37,6 +37,7 @@ Haori.js は、HTML 属性を中心にして動的な UI を実現する軽量�
   - ゼロ依存（ブラウザネイティブのみ）
 
 必要に応じて `data-runtime` と `Env.runtime` を使い、組込利用とデモ表示で挙動を切り替えられます。
+同じ HTML を静的なデモと本物の API を持つサーバの両方から返す場合は、`data-runtime-demo-hosts` を添えます（例: `data-runtime="demo" data-runtime-demo-hosts="localhost:3000"`）。一覧のホストで開いたときだけ `demo`、それ以外では `embedded` になります。
 
 ## インストール
 

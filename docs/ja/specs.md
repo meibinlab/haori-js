@@ -1,7 +1,7 @@
 # Haori.js 技術仕様書
 
-バージョン: 0.70.1
-最終更新: 2026-09-02
+バージョン: 0.71.0
+最終更新: 2026-12-02
 
 ## 目次
 
@@ -5806,7 +5806,7 @@ document.addEventListener('haori:ready', (event) => {
 
 **detail**:
 ```typescript
-{ version: string }  // ライブラリのバージョン（例: '0.70.1'）
+{ version: string }  // ライブラリのバージョン（例: '0.71.0'）
 ```
 
 > **補足**: `data-each` の描画完了を検知したい場合は、専用の完了マーカー
@@ -6219,7 +6219,7 @@ Haori.enhancers.register('choices', {init, refresh, destroy})
 
 ```javascript
 Haori.Core.dumpScope(element)
-Haori.version // '0.70.1'
+Haori.version // '0.71.0'
 ```
 
 `Haori.Haori` と `Haori.default` はグローバル自身への自己参照です
@@ -6776,6 +6776,14 @@ const prefix = scriptTag?.getAttribute('data-prefix') || 'data-'
 const devAttribute = scriptTag?.getAttribute('data-dev')
 const strictBind = scriptTag?.hasAttribute('data-strict-bind')
 
+// data-runtime="demo" に data-runtime-demo-hosts があれば、ホストが一致したときだけ demo
+const runtimeAttribute = scriptTag?.getAttribute('data-runtime')
+const demoHosts = scriptTag?.getAttribute('data-runtime-demo-hosts')
+const runtime = runtimeAttribute === 'demo' && demoHosts != null
+  ? (demoHosts.toLowerCase().split(/\s+/).filter(h => h !== '')
+      .some(h => h === location.host || h === location.hostname) ? 'demo' : 'embedded')
+  : runtimeAttribute === 'demo' ? 'demo' : 'embedded'
+
 // data-dev があればその値で決まる（false / off / 0 で無効、それ以外は有効）
 // 無ければホスト名で判定する
 const isDev = devAttribute !== null
@@ -6799,6 +6807,9 @@ const isDev = devAttribute !== null
 
 <!-- デモ表示時の挙動を明示 -->
 <script src="haori.js" data-runtime="demo"></script>
+
+<!-- localhost:3000 で開いたときだけ demo、それ以外は embedded -->
+<script src="haori.js" data-runtime="demo" data-runtime-demo-hosts="localhost:3000"></script>
 
 <!-- 開発モードを強制 -->
 <script src="haori.js" data-dev></script>
@@ -6824,11 +6835,30 @@ const isDev = devAttribute !== null
 | 送信データ | body ではなく URL のクエリ文字列へ載せる |
 | `Content-Type` | 削除する |
 
-- 対象は `data-runtime="demo"` のときだけです。既定の `embedded` では正規化しません。
+- 対象は `data-runtime="demo"` のときだけです。既定の `embedded` では正規化しません。[`data-runtime-demo-hosts`](#demo-にするホストの指定) でホストが一致せず `embedded` になった場合も正規化しません。
 - 正規化を行った場合、開発モードでは `Haori demo fetch normalization` の情報ログを出力します。ログの `payload` は `haori:fetchstart` の `payload` と同じです。`haori:fetchstart` の `requestedMethod` / `effectiveMethod` / `transportMode`（`query-get`）/ `queryString` でも確認できます。
 - **`data-{event}-before-run` が `fetchOptions` を返してメソッドや body を上書きした場合も、送信直前に正規化を再適用します**。上書きが正規化を打ち消すと静的ファイルサーバへ実 POST が飛んで失敗するため、demo ランタイムでは常に正規化が優先されます。実際のメソッドで送る必要がある場合は `embedded` ランタイムを使用してください。
 - 上書きされた body は、クエリ化できる形式であればクエリへ移します。JSON オブジェクト文字列・`application/x-www-form-urlencoded` 形式の文字列・`URLSearchParams`・`FormData`（文字列値のみ）が対象です。`Blob` や `File` などクエリ化できない内容は破棄し、開発モードで警告します。
 - **上書きの body は送信データの「置き換え」です**。`data-{event}-data` / `data-{event}-form` から正規化でクエリへ移した値は引き継がず、上書きした body の内容だけがクエリになります（`embedded` ランタイムで body ごと差し替わるのと同じ扱い）。`data-{event}-fetch` の URL にもともと書いてあるクエリは残ります。ヘッダーだけを差し替えるなど body を伴わない上書きでは、正規化済みのクエリをそのまま保ちます。
+
+### demo にするホストの指定
+
+`data-runtime-demo-hosts` を `data-runtime="demo"` と一緒に書くと、**開いたページのホストによって `demo` と `embedded` を切り替えます**。同じ HTML を、静的ファイルサーバ上のデモと、本物の API を持つサーバの両方から返せます。
+
+```html
+<script src="haori.js" data-runtime="demo" data-runtime-demo-hosts="localhost:3000 demo.example.com"></script>
+```
+
+- 値は、空白で区切ったホストの一覧です。改行やタブも区切りになります。
+- 各項目を、開いたページの `location.host`（ポート付き）と `location.hostname`（ポート無し）の両方と比べます。**どちらかと一致する項目があれば `demo`、1 つも無ければ `embedded` になります。**
+  - ポートを書いた項目（`localhost:3000`）は、そのポートだけに一致します。
+  - ポートを書かない項目（`localhost`）は、どのポートにも一致します。
+  - IPv6 アドレスは角括弧で囲んで書きます（`[::1]`・`[::1]:3000`）。
+  - 大文字・小文字は区別しません。
+- 値が空（空白だけ）の場合は、一致する項目が無いので `embedded` になります。
+- `data-runtime="demo"` が無い場合（`embedded`・無効な値・属性なし）は、この属性を無視します。
+- `data-runtime` と同じく、属性名は[接頭辞](#接頭辞の規則)に従いません。
+- 決まった実行モードは、これまでどおり `Haori.runtime` と `haori:fetchstart` の `runtime` で確かめられます。読み込み後に `Haori.setRuntime()` を呼べば、そちらが優先されます。
 
 ### ブラウザ互換性
 

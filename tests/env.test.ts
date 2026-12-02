@@ -1,7 +1,8 @@
 /**
  * @fileoverview 環境検出（接頭辞・開発モード）のテスト。
  *
- * 期待値の根拠は仕様「環境検出」。
+ * 期待値の根拠は仕様「環境検出」。demo にするホストの指定は
+ * 仕様「demo にするホストの指定」。
  */
 import Dev from '../src/dev';
 import Env from '../src/env';
@@ -206,5 +207,156 @@ describe('接頭辞の規則', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     detectWithPrefix('data-x-');
     expect(Env.prefix).toBe('data-');
+  });
+});
+
+describe('demo にするホストの指定', () => {
+  beforeEach(() => {
+    Env.setRuntime('embedded');
+    document.querySelectorAll('script').forEach(script => script.remove());
+  });
+
+  /**
+   * 開いたページの URL をモックします。
+   *
+   * @param url モックする URL
+   */
+  function mockLocation(url: string): void {
+    Object.defineProperty(window, 'location', {
+      value: new URL(url),
+      writable: true,
+    });
+  }
+
+  /**
+   * haori のスクリプトタグを追加します。
+   *
+   * @param attributes 付ける属性
+   */
+  function addScript(attributes: Record<string, string>): void {
+    const script = document.createElement('script');
+    for (const [name, value] of Object.entries(attributes)) {
+      script.setAttribute(name, value);
+    }
+    script.src = 'haori.js';
+    document.body.appendChild(script);
+  }
+
+  // 仕様「demo にするホストの指定」の「どちらかと一致する項目があれば `demo`、
+  // 1 つも無ければ `embedded` になります」と、ポートを書いた項目の規則。
+  it.each([
+    ['http://localhost:3000/', 'localhost:3000', 'demo'],
+    ['http://localhost:8080/', 'localhost:3000', 'embedded'],
+    ['http://app.example.com/', 'localhost:3000', 'embedded'],
+    ['http://demo.example.com/', 'localhost:3000 demo.example.com', 'demo'],
+  ])('%s で値が「%s」なら %s', (url, hosts, expected) => {
+    mockLocation(url);
+    addScript({'data-runtime': 'demo', 'data-runtime-demo-hosts': hosts});
+    Env.detect();
+    expect(Env.runtime).toBe(expected);
+  });
+
+  // 同節の「ポートを書かない項目（`localhost`）は、どのポートにも一致します」。
+  it.each(['http://localhost:3000/', 'http://localhost/'])(
+    'ポートを書かない項目は %s に一致します',
+    url => {
+      mockLocation(url);
+      addScript({
+        'data-runtime': 'demo',
+        'data-runtime-demo-hosts': 'localhost',
+      });
+      Env.detect();
+      expect(Env.runtime).toBe('demo');
+    },
+  );
+
+  // 同節の「IPv6 アドレスは角括弧で囲んで書きます」。
+  it.each(['[::1]', '[::1]:3000'])('IPv6 の項目「%s」に一致します', hosts => {
+    mockLocation('http://[::1]:3000/');
+    addScript({'data-runtime': 'demo', 'data-runtime-demo-hosts': hosts});
+    Env.detect();
+    expect(Env.runtime).toBe('demo');
+  });
+
+  // 同節の「大文字・小文字は区別しません」。
+  it('大文字で書いた項目にも一致します', () => {
+    mockLocation('http://localhost:3000/');
+    addScript({
+      'data-runtime': 'demo',
+      'data-runtime-demo-hosts': 'LocalHost:3000',
+    });
+    Env.detect();
+    expect(Env.runtime).toBe('demo');
+  });
+
+  // 同節の「改行やタブも区切りになります」。
+  it('改行で区切った項目にも一致します', () => {
+    mockLocation('http://demo.example.com/');
+    addScript({
+      'data-runtime': 'demo',
+      'data-runtime-demo-hosts': '\n  localhost:3000\n\tdemo.example.com\n',
+    });
+    Env.detect();
+    expect(Env.runtime).toBe('demo');
+  });
+
+  // 同節の「値が空（空白だけ）の場合は、一致する項目が無いので `embedded` になります」。
+  it.each(['', '   '])('値が「%s」なら embedded です', hosts => {
+    mockLocation('http://localhost:3000/');
+    addScript({'data-runtime': 'demo', 'data-runtime-demo-hosts': hosts});
+    Env.detect();
+    expect(Env.runtime).toBe('embedded');
+  });
+
+  // 同節の同じ記述。file: で開くとホストが空文字になりますが、空の値は一致しません。
+  it.each(['', '   '])('file: で開いて値が「%s」なら embedded です', hosts => {
+    mockLocation('file:///index.html');
+    addScript({'data-runtime': 'demo', 'data-runtime-demo-hosts': hosts});
+    Env.detect();
+    expect(Env.runtime).toBe('embedded');
+  });
+
+  // 同節の「`data-runtime="demo"` が無い場合（`embedded`・無効な値・属性なし）は、
+  // この属性を無視します」。
+  it.each([
+    [{'data-runtime': 'embedded'}, 'embedded'],
+    [{'data-runtime': 'invalid'}, 'embedded'],
+    [{}, 'embedded'],
+  ])('data-runtime が %o なら一致しても %s です', (attributes, expected) => {
+    mockLocation('http://localhost:3000/');
+    addScript({...attributes, 'data-runtime-demo-hosts': 'localhost:3000'});
+    Env.detect();
+    expect(Env.runtime).toBe(expected);
+  });
+
+  // 同節の「`data-runtime` と同じく、属性名は…接頭辞…に従いません」。
+  it('data-prefix を変えても data-runtime-demo-hosts で判定します', () => {
+    mockLocation('http://app.example.com/');
+    addScript({
+      'data-prefix': 'hor',
+      'data-runtime': 'demo',
+      'data-runtime-demo-hosts': 'localhost:3000',
+    });
+    Env.detect();
+    expect(Env.runtime).toBe('embedded');
+  });
+
+  // 仕様「demo ランタイムでの通信の正規化」の「対象は `data-runtime="demo"` の
+  // ときだけです」。属性が無ければ、これまでどおり demo のままです。
+  it('data-runtime-demo-hosts が無ければホストによらず demo です', () => {
+    mockLocation('http://app.example.com/');
+    addScript({'data-runtime': 'demo'});
+    Env.detect();
+    expect(Env.runtime).toBe('demo');
+  });
+
+  // 仕様「demo にするホストの指定」の「読み込み後に `Haori.setRuntime()` を
+  // 呼べば、そちらが優先されます」。
+  it('判定の後に Haori.setRuntime を呼べばそちらになります', () => {
+    mockLocation('http://app.example.com/');
+    addScript({'data-runtime': 'demo', 'data-runtime-demo-hosts': 'localhost'});
+    Env.detect();
+    Haori.setRuntime('demo');
+    expect(Env.runtime).toBe('demo');
   });
 });

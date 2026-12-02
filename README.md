@@ -2,7 +2,7 @@
 
 Haori.js is a lightweight, HTML-first UI library that enables dynamic user interfaces primarily through HTML attributes. It lets you declare data bindings, conditional rendering, list rendering, form two-way binding, server fetches, and HTML imports without writing much JavaScript.
 
-Version: 0.70.1
+Version: 0.71.0
 
 ---
 
@@ -37,6 +37,7 @@ Contents
   - Zero runtime dependencies (uses browser-native APIs)
 
 Runtime mode can be distinguished with `data-runtime` and `Env.runtime` when you need different behavior for embedded use and browser demos.
+To serve the same HTML both as a static demo and from a server with a real API, add `data-runtime-demo-hosts` (for example `data-runtime="demo" data-runtime-demo-hosts="localhost:3000"`): the demo runtime is used only on the listed hosts, and `embedded` everywhere else.
 
 ## Installation
 

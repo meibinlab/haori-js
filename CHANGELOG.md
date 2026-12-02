@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [0.71.0] - 2026-12-02
+
+**同じ HTML を、静的ファイルサーバ上のデモと本物の API を持つサーバの両方から返せるようにしました。** `data-runtime="demo"` に `data-runtime-demo-hosts` を添えると、開いたページのホストによって `demo` と `embedded` を切り替えます。CSP モードと従来の方式の両方で同じです。
+
+### Added
+
+- **`data-runtime-demo-hosts` を追加しました**（仕様「demo にするホストの指定」）。
+  - 値は空白で区切ったホストの一覧です。開いたページの `location.host`（ポート付き）か `location.hostname`（ポート無し）と一致する項目があれば `demo`、無ければ `embedded` になります。
+  - ポートを書かない項目はどのポートにも一致します。大文字・小文字は区別しません。
+  - 例: `<script src="haori.iife.js" data-runtime="demo" data-runtime-demo-hosts="localhost:3000">` は、`localhost:3000` で開いたときだけ送信をクエリ付き GET へ正規化し、それ以外のホストでは本来のメソッドで送ります。
+  - `data-runtime="demo"` が無い場合はこの属性を無視します。この属性を書かなければ、動きはこれまでと同じです。
+  - 決まった実行モードは、これまでどおり `Haori.runtime` と `haori:fetchstart` の `runtime` で確かめられます。
+
 ## [0.70.1] - 2026-11-16
 
 **開発環境と CI の更新だけで、ライブラリの動作は 0.70.0 と同じです。** 配布するファイルの中身は版数の表記だけが変わります。

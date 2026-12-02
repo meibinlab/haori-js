@@ -42,6 +42,29 @@ function resolveRuntimeAttribute(runtime: string | null): HaoriRuntime | null {
 }
 
 /**
+ * `data-runtime-demo-hosts` の一覧に、開いたページのホストが含まれるかを返します。
+ *
+ * 仕様「demo にするホストの指定」。各項目を `location.host`（ポート付き）と
+ * `location.hostname`（ポート無し）の両方と、大文字・小文字を区別せずに比べます。
+ *
+ * @param hosts 空白で区切ったホストの一覧
+ * @return 一致する項目があれば true
+ */
+function matchesDemoHost(hosts: string): boolean {
+  const {host, hostname} = window.location;
+  return (
+    hosts
+      .toLowerCase()
+      .split(/\s+/)
+      // 前後の空白で生じる空の項目は捨てる。file: で開くと host が空文字になり、
+      // 空の値でも一致してしまうため（仕様「demo にするホストの指定」の
+      // 「値が空（空白だけ）の場合は、一致する項目が無いので `embedded`」）。
+      .filter(entry => entry !== '')
+      .some(entry => entry === host || entry === hostname)
+  );
+}
+
+/**
  * 有効・無効を切り替える属性（`data-dev` / `data-csp`）の値が有効を表すかを返します。
  *
  * 値を書かない属性は有効です。`false` / `off` / `0` だけを無効とみなします。
@@ -145,7 +168,12 @@ export default class Env {
         const runtime = resolveRuntimeAttribute(
           currentScript.getAttribute('data-runtime'),
         );
-        if (runtime !== null) {
+        const demoHosts = currentScript.getAttribute('data-runtime-demo-hosts');
+        if (runtime === 'demo' && demoHosts !== null) {
+          // 仕様「demo にするホストの指定」。同じ HTML を静的ファイルサーバと本物の
+          // API を持つサーバの両方から返せるよう、ホストが一致したときだけ demo にする。
+          Env._runtime = matchesDemoHost(demoHosts) ? 'demo' : 'embedded';
+        } else if (runtime !== null) {
           Env._runtime = runtime;
         }
 
