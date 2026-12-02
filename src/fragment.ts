@@ -3674,29 +3674,31 @@ export class ElementFragment extends Fragment {
   }
 
   /**
-   * 使用する直前に評価し直す属性の、イベント名より後ろの部分。
+   * 手続きが押した時点や使用する直前に評価し直す属性の、イベント名より後ろの部分。
    *
-   * 仕様「バインド後に実行するアクションの評価タイミング」の表の属性です。
+   * 仕様「バインド後に実行するアクションの評価タイミング」の表の属性と、押した時点で
+   * 評価する `-clipboard`（仕様「`data-{event}-clipboard`」）です。
    * `-error-toast` とステータスごとの組（`-error-404-toast`）、
    * `-clipboard-error-toast` は `-toast` / `-toast-level` で終わるため、ここに
    * 含まれます。`Procedure` が読み取る属性と
    * 揃えてください。
    */
-  private static readonly LATE_ACTION_ATTRIBUTE_SUFFIX = new RegExp(
+  private static readonly PROCEDURE_EVALUATED_ATTRIBUTE_SUFFIX = new RegExp(
     '^.+-(?:dialog|toast|toast-level|history|scroll|' +
-      'redirect|redirect-replace|redirect-return-param)$',
+      'redirect|redirect-replace|redirect-return-param|clipboard)$',
   );
 
   /**
-   * 使用する直前に評価し直す属性（`data-{event}-redirect` など）かどうかを判定します。
+   * 手続きが押した時点や使用する直前に評価し直す属性（`data-{event}-redirect`・
+   * `data-{event}-clipboard` など）かどうかを判定します。
    *
    * @param name 属性名
-   * @returns 使用する直前に評価し直す属性なら true
+   * @returns 手続きが評価し直す属性なら true
    */
-  private static isLateActionAttribute(name: string): boolean {
+  private static isProcedureEvaluatedAttribute(name: string): boolean {
     return (
       name.startsWith(Env.prefix) &&
-      ElementFragment.LATE_ACTION_ATTRIBUTE_SUFFIX.test(
+      ElementFragment.PROCEDURE_EVALUATED_ATTRIBUTE_SUFFIX.test(
         name.slice(Env.prefix.length),
       )
     );
@@ -3777,9 +3779,12 @@ export class ElementFragment extends Fragment {
         rawName,
         template: value,
       });
-    // 使用する直前に評価し直す属性は、描画のときにはまだ応答をバインドしていない
-    // のが正常なので、未解決参照の診断に記録しない（仕様「未解決参照の診断」）。
-    const detail = ElementFragment.isLateActionAttribute(rawName)
+    // 手続きが押した時点や使用する直前に評価し直す属性は、描画のときにキーがまだ
+    // 無いのが正常なので、未解決参照の診断に記録せず、反映を見送った警告も出さない
+    // （仕様「未解決参照の診断」「`data-attr-*`」）。診断は手続きの評価で行う。
+    const procedureEvaluated =
+      ElementFragment.isProcedureEvaluatedAttribute(rawName);
+    const detail = procedureEvaluated
       ? Expression.withoutDiagnosis(evaluate)
       : evaluate();
     const hasTemplateExpression = contents.isEvaluate || contents.isRawEvaluate;
@@ -3815,7 +3820,11 @@ export class ElementFragment extends Fragment {
               evaluatedValue === undefined ||
               removesFalse
             : hasTemplateExpression && joinedValue === '');
-    if (shouldRemoveTarget && detail.hasUnresolvedReference) {
+    if (
+      shouldRemoveTarget &&
+      detail.hasUnresolvedReference &&
+      !procedureEvaluated
+    ) {
       // 未解決参照が原因で反映を見送った場合だけ報告する（評価結果が素直に
       // null / false になった場合は宣言どおりの動作なので報告しない）。
       ElementFragment.warnUnresolvedAttribute(
