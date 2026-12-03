@@ -274,11 +274,12 @@ export default class Haori {
     level?: 'info' | 'warning' | 'error' | 'success',
   ): Promise<void> {
     return Queue.enqueue(() => {
-      // 仕様: 入力要素の場合は親要素に、フォーム要素の場合はフォーム自身に data-message を付与する。
-      const recipient =
-        target instanceof HTMLFormElement
-          ? target
-          : (target.parentElement ?? target);
+      // 仕様: 入力要素の場合は親要素に、フォーム要素と `data-message-key` /
+      // `data-message-key-prefix` を宣言した要素の場合はその要素自身に
+      // data-message を付与する（仕様「`data-message` / `data-message-level`」）。
+      const recipient = Haori.holdsOwnMessage(target)
+        ? target
+        : (target.parentElement ?? target);
       recipient.setAttribute('data-message', message);
       if (level !== undefined) {
         recipient.setAttribute('data-message-level', level);
@@ -291,21 +292,41 @@ export default class Haori {
   /**
    * 対象のエレメントおよびその子要素のメッセージをクリアします。
    *
-   * フォーム以外の要素を渡した場合は、{@link addMessage} がその要素について
-   * 付ける親要素の表示も消します。
+   * フォームと、`data-message-key` / `data-message-key-prefix` を宣言した要素
+   * 以外を渡した場合は、{@link addMessage} がその要素について付ける親要素の
+   * 表示も消します。
    *
    * @param parent メッセージをクリアする親要素
    */
   public static clearMessages(parent: HTMLElement): Promise<void> {
     return Queue.enqueue(() => {
-      // `addMessage()` はフォーム以外を渡すと親要素へ付けるため、同じ要素を
-      // 渡したクリアでその表示も消す（仕様「`data-message` / `data-message-level`」）。
-      if (!(parent instanceof HTMLFormElement) && parent.parentElement) {
+      // `addMessage()` はフォームと宣言した要素以外を渡すと親要素へ付けるため、
+      // 同じ要素を渡したクリアでその表示も消す（仕様「`data-message` /
+      // `data-message-level`」）。
+      if (!Haori.holdsOwnMessage(parent) && parent.parentElement) {
         parent.parentElement.removeAttribute('data-message');
         parent.parentElement.removeAttribute('data-message-level');
       }
       Haori.clearMessagesSync(parent);
     }, true) as Promise<void>;
+  }
+
+  /**
+   * メッセージを親要素ではなく要素自身に付けるかを判定します。
+   *
+   * フォームと、入力欄でない要素でエラーの `key` を受け取ると宣言した要素
+   * （`data-message-key` / `data-message-key-prefix`）が該当します。宣言した
+   * 要素で親要素へ付けると、一覧の行を区別できなくなるためです。
+   *
+   * @param target 判定する要素
+   * @returns 要素自身に付ける場合は true
+   */
+  private static holdsOwnMessage(target: HTMLElement): boolean {
+    return (
+      target instanceof HTMLFormElement ||
+      target.hasAttribute('data-message-key') ||
+      target.hasAttribute('data-message-key-prefix')
+    );
   }
 
   /**

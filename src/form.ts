@@ -3575,16 +3575,86 @@ export default class Form {
         ? (addMsgFn.call(activeHaori, target, message, level) as Promise<void>)
         : (activeHaori.addErrorMessage(target, message) as Promise<void>);
 
-    const targetFragments = Form.keepFirstRadio(
+    const fieldTargets = Form.keepFirstRadio(
       Form.findFragmentsByKey(fragment, key),
-    );
-    targetFragments.forEach(targetFragment => {
-      promises.push(doAdd(targetFragment.getTarget() as HTMLElement));
+    ).map(targetFragment => targetFragment.getTarget() as HTMLElement);
+    // 当たる入力欄が無ければ、入力欄でない要素の宣言で受け取る（仕様
+    // 「`data-message-key` / `data-message-key-prefix`」の「振り分けの優先」）。
+    const targets =
+      fieldTargets.length > 0
+        ? fieldTargets
+        : Form.findMessageKeyTargets(fragment.getTarget() as HTMLElement, key);
+    targets.forEach(target => {
+      promises.push(doAdd(target));
     });
-    if (targetFragments.length === 0) {
+    if (targets.length === 0) {
       promises.push(doAdd(fragment.getTarget() as HTMLElement));
     }
     return Promise.all(promises).then(() => undefined);
+  }
+
+  /**
+   * 入力欄でない要素のうち、キーのメッセージを受け取ると宣言した要素を探します。
+   *
+   * `data-message-key` が完全に一致する要素をすべて返します。無ければ、
+   * `data-message-key-prefix` が前方一致する要素のうち、値が最も長いものを
+   * （同じ長さならすべて）返します（仕様「`data-message-key` /
+   * `data-message-key-prefix`」）。属性名は接頭辞に従いません。
+   *
+   * @param root 探す範囲の根の要素（子孫を探す）
+   * @param key エラーのキー
+   * @returns 受け取る要素の配列。無ければ空の配列
+   */
+  private static findMessageKeyTargets(
+    root: HTMLElement,
+    key: string,
+  ): HTMLElement[] {
+    const exact = Array.from(
+      root.querySelectorAll<HTMLElement>('[data-message-key]'),
+    ).filter(element => element.getAttribute('data-message-key') === key);
+    if (exact.length > 0) {
+      return exact;
+    }
+    let longest = 0;
+    let results: HTMLElement[] = [];
+    root
+      .querySelectorAll<HTMLElement>('[data-message-key-prefix]')
+      .forEach(element => {
+        const prefix = element.getAttribute('data-message-key-prefix') ?? '';
+        if (!Form.matchesKeyPrefix(key, prefix)) {
+          return;
+        }
+        if (prefix.length > longest) {
+          longest = prefix.length;
+          results = [element];
+        } else if (prefix.length === longest) {
+          results.push(element);
+        }
+      });
+    return results;
+  }
+
+  /**
+   * キーが前方一致の宣言の値に当たるかを判定します。
+   *
+   * 当たるのは、キーが値と同じ場合と、値の直後が `.` か `[` の場合だけです。
+   * `rules[1]` が `rules[10].name` に当たらないようにするためです。値が空の
+   * 宣言はどのキーにも当たりません（仕様「`data-message-key` /
+   * `data-message-key-prefix`」）。
+   *
+   * @param key エラーのキー
+   * @param prefix 宣言の値
+   * @returns 当たれば true
+   */
+  private static matchesKeyPrefix(key: string, prefix: string): boolean {
+    if (prefix === '') {
+      return false;
+    }
+    return (
+      key === prefix ||
+      key.startsWith(`${prefix}.`) ||
+      key.startsWith(`${prefix}[`)
+    );
   }
 
   /**

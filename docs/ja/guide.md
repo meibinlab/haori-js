@@ -1,6 +1,6 @@
 # Haori.js 利用ガイド
 
-バージョン: 0.71.1
+バージョン: 0.72.0
 
 ## 目次
 
@@ -2617,7 +2617,28 @@ HTML 仕様上 `<table>` の中に `<form>` を直接置けないため、テー
 
 haori-bootstrap を併用していれば、エラーのあるフィールド直後に `invalid-feedback` 要素が自動生成され、`is-invalid` クラスが付きます（フィールド側に対応付け用の属性を書く必要はありません）。エラーメッセージ表示そのものの仕組みは「メッセージ表示」の章を参照してください。
 
-> 補足: トップレベルが配列の `[{"key":"code","message":"..."}]` 形式は未対応です。サーバー側を `{"errors": {...}}` 形式に揃えてください。
+トップレベルが配列の `[{"key":"code","message":"..."}]` 形式でも、同じように振り分けます。
+
+#### 入力欄の無い行にエラーを出す（`data-message-key` / `data-message-key-prefix`）
+
+一覧を入力欄にせず `data-each` の行として表示し、配列をまとめて送る画面では、サーバーが `rules[1].name` のような `key` を返しても当たる入力欄がありません。このままではメッセージはフォーム全体に出ます。行の要素に `data-message-key-prefix` を書くと、その行の `key` のメッセージを行に出せます（0.72.0 以降）。
+
+```html
+<form id="f" data-bind='{"rules":[{"name":"A"},{"name":"B"},{"name":"C"}]}'>
+  <input name="planName">
+  <div data-each="rules" data-each-index="i">
+    <div class="row" data-message-key-prefix="{{'rules[' + i + ']'}}">{{name}}</div>
+  </div>
+  <button type="button" data-click-form="#f" data-click-fetch="/api/save"
+    data-click-fetch-method="POST">保存</button>
+</form>
+```
+
+- `[{"key":"rules[1].name","message":"…"}]` は 2 行目の行に付きます。`rules[1].chargeItemType` など、`rules[1]` で始まる `key` も同じ行に付きます（`rules[10]` は 2 行目に付きません）。
+- `key` と完全に一致するものだけを受け取るなら `data-message-key="{{'rules[' + i + '].name'}}"` と書きます。
+- 優先は「当たる入力欄 → `data-message-key` → 最も長い `data-message-key-prefix` → フォーム全体」です。入力欄の振り分けはこれまでと変わりません。
+- haori 単体では行の要素自身に `data-message` が付き、haori-bootstrap では行の末尾に `invalid-feedback` が出ます。`data-click-scroll-error` のスクロール先にもなります。
+- 表の行では `<tr>` ではなく `<td>` に書いてください。
 
 ### ファイルをアップロードする（`input[type=file]` + multipart）
 

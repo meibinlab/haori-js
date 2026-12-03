@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## [0.72.0] - 2026-12-03
+
+**当たる入力欄が無いエラーの `key` を、入力欄でない要素で受け取れるようにしました。** 一覧を入力欄にせず `data-each` の行として表示する画面で、サーバが返す `rules[1].name` のような `key` のメッセージを、その行に出せます。CSP モードと従来の方式の両方で同じです。
+
+### Added
+
+- **`data-message-key` と `data-message-key-prefix` を追加しました**（仕様「`data-message-key` / `data-message-key-prefix`」）。
+  - `data-message-key` は `key` と完全に一致したとき、`data-message-key-prefix` は前方一致したときに受け取ります。前方一致は、`key` が値と同じ場合と、値の直後が `.` か `[` の場合だけです（`rules[1]` は `rules[10].name` に一致しません）。
+  - 値には `{{...}}` を書けます。例: `<div data-message-key-prefix="{{'rules[' + i + ']'}}">`（`data-each-index="i"` の行）。
+  - 振り分けの優先は、当たる入力欄（これまでどおり）、`data-message-key` の完全一致、`data-message-key-prefix` のうち最も長いもの、フォーム全体の順です。当たる入力欄がある `key` の振り分けは変わりません。
+  - 属性名は `data-prefix` の接頭辞に従いません。
+- **`Haori.addMessage()` / `Haori.addErrorMessage()` は、この宣言をした要素を渡すと、親要素ではなくその要素自身に `data-message` を付けます**（仕様「`data-message` / `data-message-level`」）。`Haori.clearMessages()` にこの要素を渡したときは、親要素の表示を消しません。
+
+### Changed
+
+- 文書: ガイド「サーバーのバリデーションエラーをフィールドに表示する」の「トップレベルが配列の形式は未対応」という古い補足を直しました。配列の形式は以前から振り分けています。
+
 ## [0.71.1] - 2026-12-02
 
 **押したときに評価する `data-{event}-clipboard` と、使用する直前に評価する属性（`data-{event}-toast` など）に、描画のときに警告が出ないようにしました。** 開発モードの警告だけの修正で、動きは変わりません。CSP モードと従来の方式の両方で同じです。

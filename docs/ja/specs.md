@@ -1,7 +1,7 @@
 # Haori.js 技術仕様書
 
-バージョン: 0.71.1
-最終更新: 2026-12-02
+バージョン: 0.72.0
+最終更新: 2026-12-03
 
 ## 目次
 
@@ -1319,11 +1319,11 @@ async handleError(response: Response): Promise<void> {
 }
 ```
 
-サーバが `{ "errors": { "code": "メッセージ", "email": ["...", "..."] } }`（または `message` / `messages` を除くトップレベルの `key: 値`）形式で 4xx を返すと、`key` は `Form.addErrorMessage(baseFragment, key, message)` 経由で**対応する `name` のフィールドへ自動的に振り分け**られます（`name`・`data-form-object`・`data-form-list` のドット区切りキーで解決）。haori-bootstrap を併用している場合は、対象フィールド直後（checkbox/radio は `.form-check` 末尾）に `invalid-feedback` 要素を自動生成し、`is-invalid` クラスを付与します。したがって**フィールド側に `data-message-key` のような対応付け属性を書く必要はありません**。`key` を持たないエントリ（`message` / `messages`）はフォーム全体のエラーとして表示されます。
+サーバが `{ "errors": { "code": "メッセージ", "email": ["...", "..."] } }`（または `message` / `messages` を除くトップレベルの `key: 値`）形式で 4xx を返すと、`key` は `Form.addErrorMessage(baseFragment, key, message)` 経由で**対応する `name` のフィールドへ自動的に振り分け**られます（`name`・`data-form-object`・`data-form-list` のドット区切りキーで解決）。haori-bootstrap を併用している場合は、対象フィールド直後（checkbox/radio は `.form-check` 末尾）に `invalid-feedback` 要素を自動生成し、`is-invalid` クラスを付与します。したがって**入力欄の側に対応付けの属性を書く必要はありません**。当たる入力欄が無い `key`（入力欄にしていない一覧の行など）は、[`data-message-key` / `data-message-key-prefix`](#data-message-key--data-message-key-prefix) を宣言した要素で受け取れます。どれにも当たらない `key` はフォーム全体のエラーとして表示します。`key` を持たないエントリ（`message` / `messages`）はフォーム全体のエラーとして表示されます。
 
 **ラジオボタンへは、1 件のエラーを 1 回だけ渡します。** `key` に一致した要素のうち、ラジオボタンは最初の 1 つにだけメッセージを渡します。同じキーで収集するラジオボタンは 1 つの値を表すため、ラジオの数だけ渡すと同じ文がラジオの数だけ並びます（haori-bootstrap はグループの共通の祖先に置き場を 1 つ作るため、1 つの枠に同じ文が重なります）。haori 単体では、最初のラジオの親要素に付きます。チェックボックスと、ほかの入力欄への振り分けは変わりません。同じ `key` に複数の文（配列）を返した場合は改行でつないだ 1 件になり（上の擬似コード）、最初のラジオへ 1 回だけ渡します。
 
-トップレベルが配列の `[{ "key": "code", "message": "..." }]` 形式（一部のサーバ実装が返す例外ハンドラ／バリデーションメッセージ等）にも対応します。各要素を `errors` と同等に扱い、`key` を持つ要素は対応するフィールドへ振り分け、`key` を持たない（または空の）要素はフォーム全体エラーとします。同一 `key` が複数あれば改行で連結します。`key` は `name`・`data-form-object`・`data-form-list` のドット区切りキーで解決します。
+トップレベルが配列の `[{ "key": "code", "message": "..." }]` 形式（一部のサーバ実装が返す例外ハンドラ／バリデーションメッセージ等）にも対応します。各要素を `errors` と同等に扱い、`key` を持つ要素は対応するフィールドへ振り分け、`key` を持たない（または空の）要素はフォーム全体エラーとします。同一 `key` が複数あれば改行で連結します。`key` は `name`・`data-form-object`・`data-form-list` のドット区切りキーで解決し、当たる入力欄が無ければ `data-message-key` / `data-message-key-prefix` の宣言で解決します。
 
 これらの振り分けは**ステータスコードに依存しません**（`400` だけでなく、業務エラーの `409` などカスタムステータスでも同様に振り分けます）。応答ボディが `application/json` 以外（プレーンテキスト等）の場合は、ボディ全文をフォーム全体エラーとして表示します（空の場合は `${status} ${statusText}`）。
 
@@ -1331,7 +1331,7 @@ async handleError(response: Response): Promise<void> {
 
 **成功の応答では、既存のメッセージを消しません。** 前回の失敗の表示を成功で消すには、[`data-{event}-clear-messages`](#data-event-clear-messages) を宣言します。
 
-**`data-{event}-scroll-error` を宣言した手続きでは、表示の後に最初のエラーへスクロールします。** スクロール先は、表示先（上のクリア対象と同じ要素）自身、その親要素、その子孫、その直後の兄弟の順に探した、`data-message-level="error"` を持つ最初の要素です。整列は `behavior: smooth` / `block: nearest` です。表示を差し替えるライブラリは、エラーを表示した要素にこの属性を付けることでスクロール先になります（haori-bootstrap は、全体エラーの枠と、`is-invalid` を付けた入力欄に付けます。ボタンなど中へ表示を入れられない要素では、枠をその直後に置きます）。
+**`data-{event}-scroll-error` を宣言した手続きでは、表示の後に最初のエラーへスクロールします。** スクロール先は、表示先（上のクリア対象と同じ要素）自身、その親要素、その子孫、その直後の兄弟の順に探した、`data-message-level="error"` を持つ最初の要素です。整列は `behavior: smooth` / `block: nearest` です。表示を差し替えるライブラリは、エラーを表示した要素にこの属性を付けることでスクロール先になります（haori-bootstrap は、全体エラーの枠と、`is-invalid` を付けた入力欄と、`data-message-key` / `data-message-key-prefix` を宣言した要素の中に作る `invalid-feedback` に付けます。ボタンなど中へ表示を入れられない要素では、枠をその直後に置きます）。
 
 [`data-{event}-error-no-message`](#失敗時のアクション) を宣言した手続きでは、失敗時のアクションを実行する失敗に限り、上の表示を行いません（ステータスごとの組を使う失敗では、その組の `-error-{ステータス}-no-message` に従います）。非イベントの `data-fetch` では `data-fetch-error-no-message`、定期取得では `data-poll-error-no-message` です。[`data-{event}-error-bind`](#失敗時のアクション) を宣言した手続きでは、表示する代わりに本文をバインドします。どちらの場合も、既存メッセージのクリアは行います。表示する文言は、表示を止めた場合も [`_fetch.responseMessage`](#data-fetch-state--data-event-fetch-state) で参照できます。
 
@@ -1946,9 +1946,14 @@ static async addMessage(
   level?: 'info' | 'warning' | 'error' | 'success',
 ): Promise<void> {
   return Queue.enqueue(() => {
-    // 入力要素は親要素に、フォームはフォーム自身に付与する
+    // 入力要素は親要素に、フォームと data-message-key / data-message-key-prefix
+    // を宣言した要素はその要素自身に付与する
     const recipient =
-      target instanceof HTMLFormElement ? target : (target.parentElement ?? target)
+      target instanceof HTMLFormElement ||
+      target.hasAttribute('data-message-key') ||
+      target.hasAttribute('data-message-key-prefix')
+        ? target
+        : (target.parentElement ?? target)
     recipient.setAttribute('data-message', message)
     if (level !== undefined) {
       recipient.setAttribute('data-message-level', level)
@@ -1966,8 +1971,12 @@ static async addErrorMessage(target: HTMLElement | HTMLFormElement, message: str
 // メッセージクリア (再帰的。data-message-level も削除する)
 static async clearMessages(parent: HTMLElement): Promise<void> {
   return Queue.enqueue(() => {
-    // addMessage() がフォーム以外について付ける親要素の表示も消す
-    if (!(parent instanceof HTMLFormElement) && parent.parentElement) {
+    // addMessage() がフォームと宣言した要素以外について付ける親要素の表示も消す
+    const holdsOwnMessage =
+      parent instanceof HTMLFormElement ||
+      parent.hasAttribute('data-message-key') ||
+      parent.hasAttribute('data-message-key-prefix')
+    if (!holdsOwnMessage && parent.parentElement) {
       parent.parentElement.removeAttribute('data-message')
       parent.parentElement.removeAttribute('data-message-level')
     }
@@ -3394,7 +3403,7 @@ data-store-type="session|local"  <!-- ストレージ種別。既定は session 
 メッセージの文字列を保持します。フェッチエラー時に自動設定されます。
 `data-message-level` でメッセージのレベルを表します（CSS でのスタイリングに使用）。
 
-ライブラリが行うのは属性の付け外しだけで、**表示はページの CSS が担います**（属性セレクタと `attr()` で組み立てます）。スクリプトからの付け外しは `Haori.addMessage()` / `Haori.addErrorMessage()` / `Haori.clearMessages()` です。入力要素を渡した場合は**その親要素**へ付きます（フォーム要素を渡した場合はその要素自身）。`Haori.clearMessages()` は、渡した要素とその子孫の表示に加えて、`Haori.addMessage()` が付ける位置（入力要素を渡した場合は親要素）の表示も消します。フォームを渡した場合は、親要素の表示は消しません。
+ライブラリが行うのは属性の付け外しだけで、**表示はページの CSS が担います**（属性セレクタと `attr()` で組み立てます）。スクリプトからの付け外しは `Haori.addMessage()` / `Haori.addErrorMessage()` / `Haori.clearMessages()` です。入力要素を渡した場合は**その親要素**へ付きます（フォーム要素と、[`data-message-key` / `data-message-key-prefix`](#data-message-key--data-message-key-prefix) を宣言した要素を渡した場合はその要素自身）。`Haori.clearMessages()` は、渡した要素とその子孫の表示に加えて、`Haori.addMessage()` が付ける位置（入力要素を渡した場合は親要素）の表示も消します。フォームと、`data-message-key` / `data-message-key-prefix` を宣言した要素を渡した場合は、親要素の表示は消しません。
 
 ```css
 [data-message]::after { content: attr(data-message); display: block; }
@@ -3407,6 +3416,40 @@ data-store-type="session|local"  <!-- ストレージ種別。既定は session 
 <div data-message="メールアドレスが不正です" data-message-level="error">
   <input name="email">
 </div>
+```
+
+#### `data-message-key` / `data-message-key-prefix`
+
+**入力欄でない要素で、エラーの `key` のメッセージを受け取ります。** 一覧を入力欄にせず `data-each` の行として表示し、配列をまとめて送る画面では、サーバが `rules[1].name` のような `key` を返しても当たる入力欄がありません。行の要素にこの属性を宣言すると、その行にメッセージを出せます（[エラーハンドリング](#エラーハンドリング)）。
+
+- `data-message-key`: 値が `key` と**完全に一致**したら受け取ります。
+- `data-message-key-prefix`: 値が `key` の**前方と一致**したら受け取ります。一致とみなすのは、`key` が値と同じ場合と、値の直後が `.` か `[` の場合だけです（`rules[1]` は `rules[1].name` と `rules[1][0]` に一致し、`rules[10].name` には一致しません）。
+- 値には `{{...}}` を書けます。描画のときに評価した値で照合します（`data-each-index` の添字で行ごとのキーを作れます）。
+- 値が空の宣言は、どの `key` にも一致しません。
+- 探すのは、振り分けの起点（フォーム、無ければ手続きの対象要素）の子孫です。入力欄と同じく、`data-if` で隠した要素も対象です。`data-form-object` / `data-form-list` の中も探します。
+
+**振り分けの優先は次のとおりです。** 先の段で 1 つでも当たれば、後の段は使いません。
+
+1. `name`・`data-form-object`・`data-form-list` で当たる入力欄（これまでどおり）
+2. `data-message-key` が完全に一致する要素（すべて）
+3. `data-message-key-prefix` が一致する要素のうち、値が**最も長い**もの（同じ長さならすべて）
+4. どれにも当たらなければ、フォーム全体
+
+**表示は `data-message` / `data-message-level` と同じです。** haori 単体では、宣言した要素**自身**に `data-message` / `data-message-level` が付きます（入力要素の場合のように親要素へは付けません。行を区別できなくなるためです）。haori-bootstrap を併用している場合は、宣言した要素の末尾の子要素として `invalid-feedback`（`data-message-level="error"` 付き）を作ります。どちらも [`data-{event}-scroll-error`](#エラーハンドリング) のスクロール先になり、フォームのエラーと同じ時点（次のエラー応答の表示の前や [`data-{event}-clear-messages`](#data-event-clear-messages)）で消えます。
+
+- 属性名は[接頭辞](#接頭辞の規則)に従いません。`data-message` / `data-message-level` と同じく、表示を差し替えるライブラリが読むためです。
+- `<tr>` には子要素の `<div>` を置けないため、表の行では `<td>` に宣言してください。
+
+```html
+<form id="f" data-bind='{"rules":[{"name":"A"},{"name":"B"},{"name":"C"}]}'>
+  <input name="planName">
+  <div data-each="rules" data-each-index="i">
+    <div class="row" data-message-key-prefix="{{'rules[' + i + ']'}}">{{name}}</div>
+  </div>
+  <button type="button" data-click-form="#f" data-click-fetch="/api/save"
+    data-click-fetch-method="POST">保存</button>
+</form>
+<!-- 応答 [{"key":"rules[1].name","message":"…"}] は、2 行目（B）の行に付きます -->
 ```
 
 ---
@@ -5810,7 +5853,7 @@ document.addEventListener('haori:ready', (event) => {
 
 **detail**:
 ```typescript
-{ version: string }  // ライブラリのバージョン（例: '0.71.1'）
+{ version: string }  // ライブラリのバージョン（例: '0.72.0'）
 ```
 
 > **補足**: `data-each` の描画完了を検知したい場合は、専用の完了マーカー
@@ -6223,7 +6266,7 @@ Haori.enhancers.register('choices', {init, refresh, destroy})
 
 ```javascript
 Haori.Core.dumpScope(element)
-Haori.version // '0.71.1'
+Haori.version // '0.72.0'
 ```
 
 `Haori.Haori` と `Haori.default` はグローバル自身への自己参照です
