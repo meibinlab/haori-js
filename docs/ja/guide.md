@@ -1,6 +1,6 @@
 # Haori.js 利用ガイド
 
-バージョン: 0.72.0
+バージョン: 0.73.0
 
 ## 目次
 
@@ -263,6 +263,30 @@ Haori.handlers.register('editRule', function (event, index) {
 一方で、安全のため `window` や `document` などのグローバルオブジェクト、`eval`、`arguments`、`constructor`、`__proto__`、`prototype`、`Reflect`、そして **`Object`** は使えません。危険な式や構文エラーを含む式は正しく評価されません。詳しい制約は技術仕様書を参照してください。
 
 > **注意**: `Object` もブロック対象のため、`Object.assign({}, a, b)` のような式は使えません（`Object` が `undefined` になり `TypeError` で失敗します）。オブジェクトの合成は**スプレッド構文** `{...a, ...b}` を使ってください。ブロックされた識別子を式で参照して評価に失敗した場合、コンソールに「`blocked identifier(s): …`」という警告が出力され、原因を特定できます。
+
+### 利用者の入力をサーバー側で差し込む枠（`data-no-eval`）
+
+サーバー側のテンプレートで、利用者が入力したタイトルや本文を HTML として差し込むページがあります。HTML としてエスケープしても、`{{ }}` や `{{{ }}}` は文字のまま残るため、Haori が式として評価します。本文に `{{{'<img src=x onerror=…>'}}}` と書かれると、HTML として差し込まれます。
+
+差し込む枠に `data-no-eval` を付けると、その要素と配下を Haori は評価しません（0.73.0 以降）。
+
+**記述するHTML**（サーバー側のテンプレートが出力した結果）:
+```html
+<article data-bind='{"likes": 3}'>
+  <h1 data-no-eval>{{{'&lt;img src=x onerror=alert(1)&gt;'}}}</h1>
+  <div data-no-eval>
+    <p>本文に {{name}} と書かれていても、そのまま表示します。</p>
+  </div>
+  <p>いいね {{likes}} 件</p>
+</article>
+```
+
+- 枠の中の文字と属性値の `{{ }}`・`{{{ }}}` は、書かれたとおりに表示します。
+- 枠の中に書いた `data-*`（`data-bind`・`data-if`・`data-click-*` など）も働きません。枠の中に Haori で動かす部品は置かないでください。
+- 枠の外の束縛（上の例の `likes`）とイベントは今までどおり動きます。枠の中を押したときも、外側の要素の `data-click-*` は動きます。
+- 属性名は `data-prefix` を設定しても `data-no-eval` のままです。
+
+利用者の入力を `data-bind` の値として渡せる場合は、そちらを使ってください（値は式になりません）。`data-no-eval` は、入力を HTML に直接差し込むしかない場合のためのものです。
 
 ### 文字列を加工する（正規表現リテラルが使えます）
 

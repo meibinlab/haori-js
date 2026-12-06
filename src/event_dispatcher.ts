@@ -730,26 +730,29 @@ export default class EventDispatcher {
     target: EventTarget | null,
     type: string | null,
   ): HTMLElement | null {
-    if (!target) {
+    let element: HTMLElement | null = null;
+    if (target instanceof HTMLElement) {
+      element = target;
+    } else if (target instanceof Node) {
+      element = target.parentElement;
+    }
+    if (!element) {
       return null;
     }
-    if (target instanceof HTMLElement) {
-      if (type === 'click') {
-        return this.findClickableElement(target);
-      }
-      return target;
-    }
-    if (target instanceof Node) {
-      const element = target.parentElement;
-      if (!element) {
+    // `data-no-eval` の配下の宣言は働かない。クリックだけは外側の `data-click-*`
+    // へ届ける（仕様「`data-no-eval`」の「配下で起きたクリックは、宣言した要素の
+    // 外側にある `data-click-*` へ届きます」）。
+    const noEvalRoot = ElementFragment.findNoEvalRoot(element);
+    if (noEvalRoot !== null) {
+      if (type !== 'click' || !noEvalRoot.parentElement) {
         return null;
       }
-      if (type === 'click') {
-        return this.findClickableElement(element);
-      }
-      return element;
+      element = noEvalRoot.parentElement;
     }
-    return null;
+    if (type === 'click') {
+      return this.findClickableElement(element);
+    }
+    return element;
   }
 
   /**

@@ -2,6 +2,7 @@ import Log from './log';
 import Env from './env';
 import Enhance from './enhance';
 import type {Enhancer} from './enhance';
+import {ElementFragment} from './fragment';
 import Handlers from './handlers';
 import type {Handler} from './handlers';
 import Queue from './queue';
@@ -341,6 +342,10 @@ export default class Haori {
     parent.removeAttribute('data-message');
     parent.removeAttribute('data-message-level');
     parent.querySelectorAll('[data-message]').forEach(element => {
+      // `data-no-eval` の配下に書かれた属性は残す（仕様「`data-no-eval`」）。
+      if (ElementFragment.isWithinNoEval(element)) {
+        return;
+      }
       element.removeAttribute('data-message');
       element.removeAttribute('data-message-level');
     });

@@ -16,6 +16,7 @@
 
 import Dev from './dev';
 import Env from './env';
+import {ElementFragment} from './fragment';
 import Log from './log';
 
 /**
@@ -236,12 +237,15 @@ export default class Enhance {
       return;
     }
     const selector = `[${Env.prefix}enhance],[${Env.prefix}enhance-new]`;
+    // `data-no-eval` の配下の宣言には適用しない（仕様「`data-no-eval`」）。
+    const targets: HTMLElement[] = [];
     if (typeof root.matches === 'function' && root.matches(selector)) {
-      callback(root);
+      targets.push(root);
     }
-    root.querySelectorAll<HTMLElement>(selector).forEach(element => {
-      callback(element);
-    });
+    targets.push(...root.querySelectorAll<HTMLElement>(selector));
+    targets
+      .filter(element => !ElementFragment.isWithinNoEval(element))
+      .forEach(callback);
   }
 
   /**

@@ -3781,9 +3781,11 @@ ${body}
       target.ownerDocument
         .querySelectorAll<HTMLElement>(`[${Env.prefix}click-lock]`)
         .forEach(member => {
+          // `data-no-eval` の配下の宣言は働かない（仕様「`data-no-eval`」）。
           if (
             Procedure.readLockName(member) === lockName &&
-            !member.hasAttribute('disabled')
+            !member.hasAttribute('disabled') &&
+            !ElementFragment.isWithinNoEval(member)
           ) {
             members.push(Procedure.lockElement(member, Fragment.get(member)));
           }

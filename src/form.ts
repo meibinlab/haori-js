@@ -1544,7 +1544,13 @@ export default class Form {
       'input[name],select[name],textarea[name],' +
       `[${Env.prefix}form-name],[${objectAttribute}],[${listAttribute}]`;
     rootElement.querySelectorAll(selector).forEach(element => {
-      if (!(element instanceof HTMLElement)) {
+      // `data-no-eval` の配下の欄は収集しないため、キーとして挙げない（仕様
+      // 「`data-no-eval`」）。挙げると、条件式のスコープで収集値の undefined が
+      // バインドデータの値を隠す。
+      if (
+        !(element instanceof HTMLElement) ||
+        ElementFragment.isWithinNoEval(element)
+      ) {
         return;
       }
       // 最も外側の入れ子コンテナがあれば、そのキー全体が収集値で置き換わる。
@@ -3609,9 +3615,14 @@ export default class Form {
     root: HTMLElement,
     key: string,
   ): HTMLElement[] {
+    // `data-no-eval` の配下の宣言は振り分け先にしない（仕様「`data-no-eval`」）。
     const exact = Array.from(
       root.querySelectorAll<HTMLElement>('[data-message-key]'),
-    ).filter(element => element.getAttribute('data-message-key') === key);
+    ).filter(
+      element =>
+        element.getAttribute('data-message-key') === key &&
+        !ElementFragment.isWithinNoEval(element),
+    );
     if (exact.length > 0) {
       return exact;
     }
@@ -3621,7 +3632,10 @@ export default class Form {
       .querySelectorAll<HTMLElement>('[data-message-key-prefix]')
       .forEach(element => {
         const prefix = element.getAttribute('data-message-key-prefix') ?? '';
-        if (!Form.matchesKeyPrefix(key, prefix)) {
+        if (
+          !Form.matchesKeyPrefix(key, prefix) ||
+          ElementFragment.isWithinNoEval(element)
+        ) {
           return;
         }
         if (prefix.length > longest) {

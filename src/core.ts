@@ -3709,7 +3709,12 @@ export default class Core {
     );
     const promises = elements.map(element => {
       const fragment = Fragment.peek(element);
-      if (!(fragment instanceof ElementFragment)) {
+      // `data-no-eval` の配下は宣言として扱わず、書かれた値を残す（仕様
+      // 「`data-no-eval`」）。
+      if (
+        !(fragment instanceof ElementFragment) ||
+        ElementFragment.isWithinNoEval(element)
+      ) {
         return Promise.resolve();
       }
       return Core.setAttribute(

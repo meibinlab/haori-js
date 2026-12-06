@@ -382,6 +382,10 @@ export class Observer {
         if (Observer.isExternallyManaged(mutation.target)) {
           continue;
         }
+        // data-no-eval の要素とその配下の変化は扱わない（仕様「`data-no-eval`」）。
+        if (ElementFragment.isWithinNoEval(mutation.target)) {
+          continue;
+        }
         switch (mutation.type) {
           case 'attributes': {
             const element = mutation.target as HTMLElement;

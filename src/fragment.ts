@@ -708,6 +708,12 @@ export interface AttributeEvaluationDetail {
 }
 
 /**
+ * 配下を評価しない宣言の属性名。`data-prefix` の接頭辞に従いません
+ * （仕様「`data-no-eval`」）。
+ */
+export const NO_EVAL_ATTRIBUTE = 'data-no-eval';
+
+/**
  * 仮想DOMのフラグメントの抽象クラス。
  */
 export default abstract class Fragment {
@@ -980,6 +986,12 @@ export class ElementFragment extends Fragment {
     'lines',
   ]);
 
+  /**
+   * `data-no-eval` の断片を 1 つでも作ったかどうか。作っていなければ、内側かどうかの
+   * 判定で祖先をたどらずに済みます。
+   */
+  private static noEvalCreated = false;
+
   /** `data-value-type` の宣言について警告済みのキー（同じ宣言で繰り返さない） */
   private static readonly loggedValueTypeDeclarations = new Set<string>();
 
@@ -1102,6 +1114,15 @@ export class ElementFragment extends Fragment {
 
   /** 子孫要素向けバインドデータのキャッシュ */
   private descendantBindingDataCache: Record<string, unknown> | null = null;
+
+  /**
+   * 配下を評価しない宣言（`data-no-eval`）の内側にある要素かどうか。
+   *
+   * 真の断片は属性も子も取り込まないため、自身と配下の式・宣言は働きません
+   * （仕様「`data-no-eval`」）。作った時点で決め、後から属性を付け外ししても
+   * 変えません。
+   */
+  private readonly noEval: boolean;
 
   /** 表示状態 */
   private visible = true;
@@ -1246,6 +1267,13 @@ export class ElementFragment extends Fragment {
    */
   public constructor(target: HTMLElement) {
     super(target);
+    this.noEval =
+      target.hasAttribute(NO_EVAL_ATTRIBUTE) ||
+      ElementFragment.isWithinNoEval(target.parentNode);
+    if (this.noEval) {
+      ElementFragment.noEvalCreated = true;
+      return;
+    }
     // 属性を取り込む前に、DOM に残っている追随結果を落とす。
     // 取り込むと宣言として焼き付き、属性の再適用が判定の結果を書き戻す。
     ElementFragment.dropFollowUpArtifacts(target);
@@ -1316,6 +1344,41 @@ export class ElementFragment extends Fragment {
       .forEach(at => siblings.splice(at, 1));
     siblings.splice(index, 0, this);
     this.setParent(previousParent);
+  }
+
+  /**
+   * ノードが、配下を評価しない宣言（`data-no-eval`）の内側にあるかを返します。
+   *
+   * 宣言した要素自身も内側に含みます。判断は断片の印で行うため、走査した後に
+   * 属性を付け外ししても結果は変わりません（仕様「`data-no-eval`」の「後から属性を
+   * 付け外ししても扱いは変わりません」）。
+   *
+   * @param node 調べるノード
+   * @returns 内側なら true
+   */
+  public static isWithinNoEval(node: Node | null): boolean {
+    return ElementFragment.findNoEvalRoot(node) !== null;
+  }
+
+  /**
+   * ノードを含む、配下を評価しない宣言（`data-no-eval`）の最も外側の要素を返します。
+   *
+   * @param node 調べるノード
+   * @returns 宣言の要素。内側でなければ null
+   */
+  public static findNoEvalRoot(node: Node | null): HTMLElement | null {
+    if (!ElementFragment.noEvalCreated) {
+      // 宣言の無いページでは祖先をたどらない。
+      return null;
+    }
+    let root: HTMLElement | null = null;
+    for (let current = node; current; current = current.parentNode) {
+      const fragment = Fragment.peek(current);
+      if (fragment instanceof ElementFragment && fragment.noEval) {
+        root = fragment.getTarget();
+      }
+    }
+    return root;
   }
 
   /**
@@ -1396,8 +1459,9 @@ export class ElementFragment extends Fragment {
    * @returns クローンされたフラグメント
    */
   public clone(): ElementFragment {
+    // `data-no-eval` の断片は子の断片を持たないため、配下は DOM ごと複製する。
     const clone = new ElementFragment(
-      this.target.cloneNode(false) as HTMLElement,
+      this.target.cloneNode(this.noEval) as HTMLElement,
     );
     // DOM 属性は評価後の値になっているため、
     // クローンでは attributeMap をコピーしてテンプレート式を保持します。
