@@ -2,7 +2,7 @@
 
 Haori.js は、HTML 属性を中心にして動的な UI を実現する軽量なライブラリです。JavaScript をほとんど書かずに、データバインディング、条件分岐、繰り返し処理、フォームの双方向バインディング、サーバー通信などを HTML 属性で宣言できます。
 
-バージョン: 0.73.0
+バージョン: 0.74.0
 
 ---
 
@@ -143,6 +143,7 @@ Haori.mount(document.body, {items: [{name: 'りんご'}, {name: 'みかん'}]});
 - `data-{event}-error-click` / `-error-click-await` / `-error-close` / `-error-toast` / `-error-toast-level` / `-error-status` / `-error-no-message` / `-error-bind` — 取得が失敗したとき（2xx 以外の応答と通信の例外。認証ガードで遷移する 401 / 403 を除く）にだけ、別要素のクリック・ダイアログを閉じる・トーストをこの順に実行します。「取り直しが 404 なら、ダイアログを閉じて検索し直す」が JavaScript なしで書けます。`-error-status="404&410"` で対象のステータスを絞れます（宣言すると通信の例外は対象外）。実行しても手続きは失敗のままで、エラー表示も今までどおり行います（`-error-no-message` で止められます）。`-error-bind` を宣言すると、応答本文を表示する代わりに `data-{event}-bind` と同じ規則でバインドします（400 で返る検証結果を表に出すなど）。応答本文のサーバのメッセージは `_fetch.responseMessage` で参照でき、`data-click-error-toast="{{_fetch.responseMessage}}"` でトーストに出せます。`data-click-error-404-close` のようにステータスを付けた組（`-click` / `-click-await` / `-close` / `-toast` / `-toast-level` / `-no-message` / `-bind`）は、そのステータスの失敗でだけ、ステータスの付かない属性の代わりに使います。`-toast-level` と `-error-toast-level` には式を書けます（例: `{{_fetch.statusCode === 409 ? 'warning' : 'error'}}`）。`data-poll-*` と非イベントの `data-fetch` では、応答本文の表示を止める宣言（`data-fetch-error-no-message` / `data-poll-error-no-message` と、その `-error-status`・`-error-{ステータス}-no-message`）だけを使えます。
 - `data-{event}-clear-messages` — 取得が成功したときに、前回の失敗の表示を消します（範囲は失敗の表示と同じ）。値・バインドデータには触れないため、検索の条件を残したまま、前回の失敗の文言だけを消せます。ダウンロード（`-fetch-download`）では保存に成功した後に消します。
 - `data-message-key` / `data-message-key-prefix` — 当たる入力欄が無いエラーの `key`（`rules[1].name` など）を、宣言した要素で受け取ります。入力欄にしていない `data-each` の行に、その行のエラーを出せます（`data-message-key-prefix="{{'rules[' + i + ']'}}"`）。優先は、当たる入力欄、完全一致、最も長い前方一致、フォーム全体の順です。
+- `data-{event}-message-scope` — `data-message-key` / `data-message-key-prefix` の宣言を、送るフォームの外（セレクタに一致する要素の中）からも探します。一覧を送るフォームとは別のカードに置く画面で、行にエラーを出せます。入力欄の振り分けは送るフォームの中だけで、次の表示の前に消すのも、送るフォームと範囲の中の宣言をした要素だけです。
 - `data-{event}-scroll-error` — 失敗の表示の後に、最初のエラーへスクロールします。スクロール先は `data-message-level="error"` を持つ要素です。haori-bootstrap など表示を差し替えるライブラリは、表示した要素にこの属性を付けます。
 - `data-{event}-prevent`（例: `data-click-prevent`）— そのイベントでブラウザのネイティブなデフォルト動作（`type="submit"` ボタンのフォーム送信、`<a href>` の遷移など）を抑止します。`preventDefault()` はクリックの同期区間で呼ぶため `data-click-defer` と併用しても確実に抑止でき、`stopPropagation()` は呼ばないので他ライブラリのイベント伝播には影響しません。これにより `type="submit"` のまま `data-click-fetch` 等を付けても、ページ再読込なしに動作します。
 - `data-{event}-run`（例: `data-click-run`・`data-change-run`）— フェッチを伴わず任意の JavaScript をイベント時に実行します。属性値は `new Function` で実 JS として実行され（`-before-run`/`-after-run` と同方式）、`{{...}}` はレンダリング時に展開、`event` が引数で渡されます。本体が `false` を返すと `event.preventDefault()` を呼びます（`onclick="return false"` の慣習）。**セキュリティ**: 展開後の `{{...}}` は実行コードへ結合されるため、信頼できる値（数値 index・自前採番 ID 等）のみを入れてください。API レスポンスやユーザー入力などの信頼できない文字列を入れると任意コード実行（XSS）になり得ます。信頼できない値は `data-bind` 経由で渡し、呼び出す関数の内部で参照してください。

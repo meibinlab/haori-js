@@ -3546,14 +3546,17 @@ export default class Form {
    * @param fragment 対象フラグメント
    * @param key キー（ドット区切りの文字列）
    * @param message 追加するエラーメッセージ
+   * @param scopeRoots 起点の外で宣言を探す範囲の要素
+   *     （`data-{event}-message-scope`）。省略時は起点の中だけを探す
    * @return Promise（メッセージの追加が完了したら解決される）
    */
   public static addErrorMessage(
     fragment: ElementFragment,
     key: string,
     message: string,
+    scopeRoots: HTMLElement[] = [],
   ): Promise<void> {
-    return Form.addMessage(fragment, key, message, 'error');
+    return Form.addMessage(fragment, key, message, 'error', scopeRoots);
   }
 
   /**
@@ -3564,6 +3567,8 @@ export default class Form {
    * @param key キー（ドット区切りの文字列）
    * @param message 追加するメッセージ
    * @param level メッセージのレベル（省略可能）
+   * @param scopeRoots 起点の外で宣言を探す範囲の要素
+   *     （`data-{event}-message-scope`）。入力欄は起点の中だけを探す
    * @return Promise（メッセージの追加が完了したら解決される）
    */
   public static addMessage(
@@ -3571,6 +3576,7 @@ export default class Form {
     key: string,
     message: string,
     level?: 'info' | 'warning' | 'error' | 'success',
+    scopeRoots: HTMLElement[] = [],
   ): Promise<void> {
     const promises: Promise<void>[] = [];
     const activeHaori = resolveFormHaoriApi();
@@ -3586,10 +3592,15 @@ export default class Form {
     ).map(targetFragment => targetFragment.getTarget() as HTMLElement);
     // 当たる入力欄が無ければ、入力欄でない要素の宣言で受け取る（仕様
     // 「`data-message-key` / `data-message-key-prefix`」の「振り分けの優先」）。
+    // 宣言は、起点に加えて範囲の要素からも探す（仕様
+    // 「`data-{event}-message-scope`」）。
     const targets =
       fieldTargets.length > 0
         ? fieldTargets
-        : Form.findMessageKeyTargets(fragment.getTarget() as HTMLElement, key);
+        : Form.findMessageKeyTargets(
+            [fragment.getTarget() as HTMLElement, ...scopeRoots],
+            key,
+          );
     targets.forEach(target => {
       promises.push(doAdd(target));
     });
@@ -3607,45 +3618,83 @@ export default class Form {
    * （同じ長さならすべて）返します（仕様「`data-message-key` /
    * `data-message-key-prefix`」）。属性名は接頭辞に従いません。
    *
-   * @param root 探す範囲の根の要素（子孫を探す）
+   * @param roots 探す範囲の根の要素（それぞれの子孫を探す）
    * @param key エラーのキー
    * @returns 受け取る要素の配列。無ければ空の配列
    */
   private static findMessageKeyTargets(
-    root: HTMLElement,
+    roots: HTMLElement[],
     key: string,
   ): HTMLElement[] {
-    // `data-no-eval` の配下の宣言は振り分け先にしない（仕様「`data-no-eval`」）。
-    const exact = Array.from(
-      root.querySelectorAll<HTMLElement>('[data-message-key]'),
-    ).filter(
-      element =>
-        element.getAttribute('data-message-key') === key &&
-        !ElementFragment.isWithinNoEval(element),
-    );
+    const exact = Form.queryMessageKeyDeclarations(
+      roots,
+      '[data-message-key]',
+    ).filter(element => element.getAttribute('data-message-key') === key);
     if (exact.length > 0) {
       return exact;
     }
     let longest = 0;
     let results: HTMLElement[] = [];
-    root
-      .querySelectorAll<HTMLElement>('[data-message-key-prefix]')
-      .forEach(element => {
-        const prefix = element.getAttribute('data-message-key-prefix') ?? '';
-        if (
-          !Form.matchesKeyPrefix(key, prefix) ||
-          ElementFragment.isWithinNoEval(element)
-        ) {
-          return;
-        }
-        if (prefix.length > longest) {
-          longest = prefix.length;
-          results = [element];
-        } else if (prefix.length === longest) {
-          results.push(element);
+    Form.queryMessageKeyDeclarations(
+      roots,
+      '[data-message-key-prefix]',
+    ).forEach(element => {
+      const prefix = element.getAttribute('data-message-key-prefix') ?? '';
+      if (!Form.matchesKeyPrefix(key, prefix)) {
+        return;
+      }
+      if (prefix.length > longest) {
+        longest = prefix.length;
+        results = [element];
+      } else if (prefix.length === longest) {
+        results.push(element);
+      }
+    });
+    return results;
+  }
+
+  /**
+   * 範囲の要素の子孫にある、キーのメッセージを受け取る宣言をすべて返します。
+   *
+   * `data-{event}-message-scope` の範囲で、前回の表示を消す要素とスクロール先を
+   * 探すために使います（仕様「`data-{event}-message-scope`」）。
+   *
+   * @param roots 探す範囲の根の要素（それぞれの子孫を探す）
+   * @returns 宣言をした要素の配列（重複なし）
+   */
+  public static findMessageKeyDeclarations(
+    roots: HTMLElement[],
+  ): HTMLElement[] {
+    return Form.queryMessageKeyDeclarations(
+      roots,
+      '[data-message-key],[data-message-key-prefix]',
+    );
+  }
+
+  /**
+   * 範囲の要素の子孫から、セレクタに一致する宣言を重複なく集めます。
+   *
+   * 範囲どうしが入れ子になる（範囲の中に起点のフォームがある）と、同じ要素が
+   * 何度も見つかるため、1 回にまとめます。`data-no-eval` の配下の宣言は対象外
+   * です（仕様「`data-no-eval`」）。
+   *
+   * @param roots 探す範囲の根の要素
+   * @param selector 宣言のセレクタ
+   * @returns 一致した要素の配列（重複なし）
+   */
+  private static queryMessageKeyDeclarations(
+    roots: HTMLElement[],
+    selector: string,
+  ): HTMLElement[] {
+    const found = new Set<HTMLElement>();
+    for (const root of roots) {
+      root.querySelectorAll<HTMLElement>(selector).forEach(element => {
+        if (!ElementFragment.isWithinNoEval(element)) {
+          found.add(element);
         }
       });
-    return results;
+    }
+    return Array.from(found);
   }
 
   /**

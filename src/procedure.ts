@@ -1036,6 +1036,12 @@ export interface ProcedureOptions {
    */
   clearMessagesOnSuccess?: boolean;
 
+  /**
+   * 起点の外で、エラーの `key` を受け取る宣言を探す範囲の CSS セレクタ
+   * （`data-{event}-message-scope`）。
+   */
+  messageScopeSelector?: string | null;
+
   /** 成功時にスクロールする要素のCSSセレクター */
   scrollTarget?: string | null;
 
@@ -2579,6 +2585,10 @@ ${body}
       if (fragment.hasAttribute(Procedure.attrName(event, 'clear-messages'))) {
         options.clearMessagesOnSuccess = true;
       }
+      options.messageScopeSelector = Selector.read(
+        fragment,
+        Procedure.attrName(event, 'message-scope'),
+      );
       if (fragment.hasAttribute(Procedure.attrName(event, 'scroll'))) {
         options.scrollTarget = Procedure.readLateAttribute(
           fragment,
@@ -4297,7 +4307,7 @@ ${body}
     const target = this.resolveMessageScope();
     const activeHaori = resolveProcedureHaoriApi();
     // 失敗の表示は 1 応答分へ置き換える（`handleFetchError()` と同じ規則）。
-    await activeHaori.clearMessages(target);
+    await this.clearScopedMessages(target, this.resolveMessageScopeRoots());
     if (display) {
       await activeHaori.addErrorMessage(target, DOWNLOAD_FAILURE_MESSAGE);
     }
@@ -4518,7 +4528,10 @@ ${body}
     if (this.options.clearMessagesOnSuccess) {
       // 仕様「`data-{event}-clear-messages`」。前回の失敗の表示を、成功の応答で
       // 消す。範囲は失敗の表示と同じで、入力欄の値には触れない。
-      await activeHaori.clearMessages(this.resolveMessageScope());
+      await this.clearScopedMessages(
+        this.resolveMessageScope(),
+        this.resolveMessageScopeRoots(),
+      );
     }
     // バインドより後に始まった自動の取得を `data-{event}-refetch` で見分けるため、
     // ここで番号を控える（仕様「`data-{event}-refetch`」の「バインドより前に始まった
@@ -5004,6 +5017,74 @@ ${body}
   }
 
   /**
+   * 起点の外で宣言を探す範囲の要素を解決します。
+   *
+   * `data-{event}-message-scope` のセレクタに一致するすべての要素です。一致する
+   * 要素が無ければ警告し、起点だけで振り分けます（仕様
+   * 「`data-{event}-message-scope`」）。
+   *
+   * @returns 範囲の要素の配列。宣言が無い場合は空の配列
+   */
+  private resolveMessageScopeRoots(): HTMLElement[] {
+    const selector = this.options.messageScopeSelector;
+    if (!selector) {
+      return [];
+    }
+    const attributeName = `${Env.prefix}${this.eventType}-message-scope`;
+    const roots = Selector.queryAll<HTMLElement>(selector, attributeName);
+    if (roots.length === 0) {
+      Log.warn(
+        'Haori',
+        `Message scope element not found: ${selector} (${attributeName})`,
+      );
+    }
+    return roots;
+  }
+
+  /**
+   * 前回の失敗の表示を消します。
+   *
+   * 消すのは表示先と、範囲の中で `data-message-key` /
+   * `data-message-key-prefix` を宣言した要素だけです。範囲の中にあるほかの
+   * フォームの表示には触れません（仕様「`data-{event}-message-scope`」）。
+   *
+   * @param target 表示先の要素
+   * @param scopeRoots 範囲の要素
+   * @returns 消し終えたら解決する Promise
+   */
+  private async clearScopedMessages(
+    target: HTMLElement,
+    scopeRoots: HTMLElement[],
+  ): Promise<void> {
+    const activeHaori = resolveProcedureHaoriApi();
+    await activeHaori.clearMessages(target);
+    for (const element of Form.findMessageKeyDeclarations(scopeRoots)) {
+      await activeHaori.clearMessages(element);
+    }
+  }
+
+  /**
+   * 要素の付近にある、エラーの表示を探します。
+   *
+   * addErrorMessage はフォーム以外の要素では親要素へエラーを付けるため、要素
+   * 自身・親要素・子孫の順に探します。表示を差し替えたライブラリ
+   * （haori-bootstrap など）は、ボタンなど中へ入れられない要素では表示を直後に
+   * 置くため、最後に直後の兄弟も探します（仕様「エラーハンドリング」）。
+   *
+   * @param root 探す要素
+   * @returns `data-message-level="error"` を持つ要素。無ければ null
+   */
+  private static findErrorNear(root: HTMLElement): HTMLElement | null {
+    const next = root.nextElementSibling as HTMLElement | null;
+    return root.getAttribute('data-message-level') === 'error'
+      ? root
+      : root.parentElement?.getAttribute('data-message-level') === 'error'
+        ? root.parentElement
+        : (root.querySelector<HTMLElement>('[data-message-level="error"]') ??
+          (next?.getAttribute('data-message-level') === 'error' ? next : null));
+  }
+
+  /**
    * フェッチエラー応答のメッセージを適切な要素へ伝播します。
    *
    * 表示しない場合も、既存メッセージのクリアと本文の解析は行います。
@@ -5033,8 +5114,10 @@ ${body}
     // 同一応答内の複数メッセージはクリア後に追加されるため従来どおり並ぶ。
     // baseFragment が無い場合は document.body を対象とし、ページ全体の
     // 管理メッセージをクリアする（広く許容する方針）。
+    // `data-{event}-message-scope` の範囲の宣言も、同じ時点で消す。
+    const scopeRoots = this.resolveMessageScopeRoots();
     const clearTarget = baseFragment ? baseFragment.getTarget() : document.body;
-    await resolveProcedureHaoriApi().clearMessages(clearTarget);
+    await this.clearScopedMessages(clearTarget, scopeRoots);
 
     const addGeneralMessage = async (message: string) => {
       const targetEl = baseFragment ? baseFragment.getTarget() : document.body;
@@ -5046,22 +5129,23 @@ ${body}
         return;
       }
       const root = baseFragment ? baseFragment.getTarget() : document.body;
-      // addErrorMessage はフォーム以外の target に対して parentElement へエラーを付与するため、
-      // root 自身・parentElement・root 配下の順で探索する。表示を差し替えたライブラリ
-      // （haori-bootstrap など）は、ボタンなど中へ入れられない要素では表示を直後に
-      // 置くため、最後に直後の兄弟も探す（仕様「エラーハンドリング」）。
-      const next = root.nextElementSibling;
-      const errorTarget =
-        root.getAttribute('data-message-level') === 'error'
-          ? root
-          : root.parentElement?.getAttribute('data-message-level') === 'error'
-            ? root.parentElement
-            : (root.querySelector<HTMLElement>(
-                '[data-message-level="error"]',
-              ) ??
-              (next?.getAttribute('data-message-level') === 'error'
-                ? next
-                : null));
+      // 表示先と、範囲の中の宣言のうち、文書の中で最初にあるエラーへ
+      // スクロールする（仕様「`data-{event}-message-scope`」）。
+      let errorTarget: HTMLElement | null = null;
+      for (const element of [
+        root,
+        ...Form.findMessageKeyDeclarations(scopeRoots),
+      ]) {
+        const found = Procedure.findErrorNear(element);
+        if (
+          found !== null &&
+          (errorTarget === null ||
+            errorTarget.compareDocumentPosition(found) &
+              Node.DOCUMENT_POSITION_PRECEDING)
+        ) {
+          errorTarget = found;
+        }
+      }
       errorTarget?.scrollIntoView({behavior: 'smooth', block: 'nearest'});
     };
 
@@ -5078,7 +5162,12 @@ ${body}
         }
         for (const e of entries) {
           if (e.key && baseFragment) {
-            await Form.addErrorMessage(baseFragment, e.key, e.message);
+            await Form.addErrorMessage(
+              baseFragment,
+              e.key,
+              e.message,
+              scopeRoots,
+            );
           } else {
             await addGeneralMessage(e.message);
           }

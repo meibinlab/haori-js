@@ -1,6 +1,6 @@
 # Haori.js 利用ガイド
 
-バージョン: 0.73.0
+バージョン: 0.74.0
 
 ## 目次
 
@@ -2663,6 +2663,27 @@ haori-bootstrap を併用していれば、エラーのあるフィールド直�
 - 優先は「当たる入力欄 → `data-message-key` → 最も長い `data-message-key-prefix` → フォーム全体」です。入力欄の振り分けはこれまでと変わりません。
 - haori 単体では行の要素自身に `data-message` が付き、haori-bootstrap では行の末尾に `invalid-feedback` が出ます。`data-click-scroll-error` のスクロール先にもなります。
 - 表の行では `<tr>` ではなく `<td>` に書いてください。
+
+一覧が、送るフォームの外（同じモーダルの別のカードなど）にある場合は、保存ボタンに `data-click-message-scope` で探す範囲を書きます（0.74.0 以降）。
+
+```html
+<div id="plan-modal" data-bind='{"rules":[{"name":"A"},{"name":"B"}]}'>
+  <form id="basic"><input name="planName"></form>
+  <div class="card">
+    <div data-each="rules" data-each-index="i">
+      <div class="row" data-message-key-prefix="{{'rules[' + i + ']'}}">{{name}}</div>
+    </div>
+    <form id="rule-edit"><input name="name"></form>
+  </div>
+  <button type="button" data-click-form="#basic" data-click-fetch="/api/save"
+    data-click-fetch-method="POST" data-click-message-scope="#plan-modal">保存</button>
+</div>
+```
+
+- 宣言は、送るフォームの中と、指定した要素の中から探します。優先の順は上と同じです。
+- 入力欄の振り分けは、送るフォームの中だけです。範囲の中の `#rule-edit` の `name` 欄には付きません。
+- 次の保存で消えるのは、送るフォームと、範囲の中の宣言をした行の表示だけです。`#rule-edit` の表示はそのまま残ります。
+- `data-click-scroll-error` は、送るフォームと行のうち、文書の中で先にあるエラーへスクロールします。
 
 ### ファイルをアップロードする（`input[type=file]` + multipart）
 

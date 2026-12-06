@@ -5029,6 +5029,9 @@ class TextContents {
   protected static readonly PLACEHOLDER_REGEX =
     /\{\{\{([\s\S]+?)\}\}\}|\{\{([\s\S]+?)\}\}/g;
 
+  /** 空白だけの文字（HTML の空白文字。`&nbsp;` は含めない） */
+  private static readonly WHITESPACE_REGEX = /^[ \t\n\f\r]*$/;
+
   /**
    * 評価結果を結合して文字列にします。
    *
@@ -5081,7 +5084,6 @@ class TextContents {
     let lastIndex = 0;
 
     let hasEvaluate = false;
-    let hasRawEvaluate = false;
     for (const match of matches) {
       // プレースホルダ前の通常テキスト
       if (match.index > lastIndex) {
@@ -5098,8 +5100,6 @@ class TextContents {
           : ExpressionType.EXPRESSION,
       };
       hasEvaluate = true;
-      hasRawEvaluate =
-        hasRawEvaluate || content.type === ExpressionType.RAW_EXPRESSION;
       this.contents.push(content);
       lastIndex = match.index! + match[0].length;
     }
@@ -5111,8 +5111,9 @@ class TextContents {
       });
     }
     this.isEvaluate = hasEvaluate;
-    this.isRawEvaluate = hasRawEvaluate;
-    this.checkRawExpressions();
+    // 混ざった `{{{ }}}` は `{{ }}` に直すので、HTML として描くかどうかは直した後の
+    // 結果で決める（仕様「`{{{ expression }}}`」）。
+    this.isRawEvaluate = this.checkRawExpressions();
   }
 
   /**
@@ -5148,21 +5149,39 @@ class TextContents {
 
   /**
    * RAW_EXPRESSION のチェックを行います。
+   *
+   * HTML として描けるのは、プレースホルダが `{{{ }}}` の 1 つだけで、前後の文字が
+   * 空白（スペース・タブ・改行など）だけのときです。ほかの文字や別のプレースホルダと
+   * 混ざった `{{{ }}}` は、エラーを出して `{{ }}` と同じ文字の式に直します
+   * （仕様「`{{{ expression }}}`」）。
+   *
+   * @returns HTML として描く `{{{ }}}` が残っていれば true
    */
-  protected checkRawExpressions(): void {
-    for (let i = 0; i < this.contents.length; i++) {
-      const content = this.contents[i];
-      if (
-        content.type === ExpressionType.RAW_EXPRESSION &&
-        this.contents.length > 1
-      ) {
+  protected checkRawExpressions(): boolean {
+    let placeholderCount = 0;
+    let hasOtherText = false;
+    for (const content of this.contents) {
+      if (content.type === ExpressionType.TEXT) {
+        hasOtherText ||= !TextContents.WHITESPACE_REGEX.test(content.text);
+      } else {
+        placeholderCount++;
+      }
+    }
+    if (placeholderCount === 1 && !hasOtherText) {
+      return this.contents.some(
+        content => content.type === ExpressionType.RAW_EXPRESSION,
+      );
+    }
+    for (const content of this.contents) {
+      if (content.type === ExpressionType.RAW_EXPRESSION) {
         Log.error(
           '[Haori]',
           'Raw expressions are not allowed in multi-content expressions.',
         );
-        this.contents[i].type = ExpressionType.EXPRESSION;
+        content.type = ExpressionType.EXPRESSION;
       }
     }
+    return false;
   }
 
   /**

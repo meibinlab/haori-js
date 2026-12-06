@@ -1,6 +1,6 @@
 # Haori.js 技術仕様書
 
-バージョン: 0.73.0
+バージョン: 0.74.0
 最終更新: 2026-12-06
 
 ## 目次
@@ -1327,11 +1327,11 @@ async handleError(response: Response): Promise<void> {
 
 これらの振り分けは**ステータスコードに依存しません**（`400` だけでなく、業務エラーの `409` などカスタムステータスでも同様に振り分けます）。応答ボディが `application/json` 以外（プレーンテキスト等）の場合は、ボディ全文をフォーム全体エラーとして表示します（空の場合は `${status} ${statusText}`）。
 
-エラーメッセージの描画を始める前に、**フェッチ単位で対象スコープの既存メッセージを 1 度だけクリア**します。これにより、同じボタンを複数回押してエラー応答が繰り返されても表示は**常に最新の 1 応答分へ置き換わり**、再試行のたびにメッセージが積み増される（累積する）ことはありません。1 応答内に複数のフィールドエラーや全体エラーが含まれる場合は、クリア後にまとめて追加されるため**同一応答内のメッセージは従来どおり並んで表示**されます。クリア対象は、フォーム／対象フラグメントが特定できる場合はそのスコープ、特定できない場合は `document.body`（ページ全体の管理メッセージ）です。`Haori.clearMessages(parent)` は対象配下のフォーム全体エラーとフィールド別フィードバックの双方を除去します。フォームの外の要素が表示先の場合は、その要素への表示（haori 単体では親要素に付く）も除去します。
+エラーメッセージの描画を始める前に、**フェッチ単位で対象スコープの既存メッセージを 1 度だけクリア**します。これにより、同じボタンを複数回押してエラー応答が繰り返されても表示は**常に最新の 1 応答分へ置き換わり**、再試行のたびにメッセージが積み増される（累積する）ことはありません。1 応答内に複数のフィールドエラーや全体エラーが含まれる場合は、クリア後にまとめて追加されるため**同一応答内のメッセージは従来どおり並んで表示**されます。クリア対象は、フォーム／対象フラグメントが特定できる場合はそのスコープ、特定できない場合は `document.body`（ページ全体の管理メッセージ）です。[`data-{event}-message-scope`](#data-event-message-scope) を宣言した手続きでは、範囲の中で `data-message-key` / `data-message-key-prefix` を宣言した要素も消します。`Haori.clearMessages(parent)` は対象配下のフォーム全体エラーとフィールド別フィードバックの双方を除去します。フォームの外の要素が表示先の場合は、その要素への表示（haori 単体では親要素に付く）も除去します。
 
 **成功の応答では、既存のメッセージを消しません。** 前回の失敗の表示を成功で消すには、[`data-{event}-clear-messages`](#data-event-clear-messages) を宣言します。
 
-**`data-{event}-scroll-error` を宣言した手続きでは、表示の後に最初のエラーへスクロールします。** スクロール先は、表示先（上のクリア対象と同じ要素）自身、その親要素、その子孫、その直後の兄弟の順に探した、`data-message-level="error"` を持つ最初の要素です。整列は `behavior: smooth` / `block: nearest` です。表示を差し替えるライブラリは、エラーを表示した要素にこの属性を付けることでスクロール先になります（haori-bootstrap は、全体エラーの枠と、`is-invalid` を付けた入力欄と、`data-message-key` / `data-message-key-prefix` を宣言した要素の中に作る `invalid-feedback` に付けます。ボタンなど中へ表示を入れられない要素では、枠をその直後に置きます）。
+**`data-{event}-scroll-error` を宣言した手続きでは、表示の後に最初のエラーへスクロールします。** スクロール先は、表示先（上のクリア対象と同じ要素）自身、その親要素、その子孫、その直後の兄弟の順に探した、`data-message-level="error"` を持つ最初の要素です。[`data-{event}-message-scope`](#data-event-message-scope) を宣言した手続きでは、範囲の中の宣言をした要素についても同じ順に探し、見つかったもののうち文書の中で最初にある要素へスクロールします。整列は `behavior: smooth` / `block: nearest` です。表示を差し替えるライブラリは、エラーを表示した要素にこの属性を付けることでスクロール先になります（haori-bootstrap は、全体エラーの枠と、`is-invalid` を付けた入力欄と、`data-message-key` / `data-message-key-prefix` を宣言した要素の中に作る `invalid-feedback` に付けます。ボタンなど中へ表示を入れられない要素では、枠をその直後に置きます）。
 
 [`data-{event}-error-no-message`](#失敗時のアクション) を宣言した手続きでは、失敗時のアクションを実行する失敗に限り、上の表示を行いません（ステータスごとの組を使う失敗では、その組の `-error-{ステータス}-no-message` に従います）。非イベントの `data-fetch` では `data-fetch-error-no-message`、定期取得では `data-poll-error-no-message` です。[`data-{event}-error-bind`](#失敗時のアクション) を宣言した手続きでは、表示する代わりに本文をバインドします。どちらの場合も、既存メッセージのクリアは行います。表示する文言は、表示を止めた場合も [`_fetch.responseMessage`](#data-fetch-state--data-event-fetch-state) で参照できます。
 
@@ -3459,7 +3459,7 @@ data-store-type="session|local"  <!-- ストレージ種別。既定は session 
 - `data-message-key-prefix`: 値が `key` の**前方と一致**したら受け取ります。一致とみなすのは、`key` が値と同じ場合と、値の直後が `.` か `[` の場合だけです（`rules[1]` は `rules[1].name` と `rules[1][0]` に一致し、`rules[10].name` には一致しません）。
 - 値には `{{...}}` を書けます。描画のときに評価した値で照合します（`data-each-index` の添字で行ごとのキーを作れます）。
 - 値が空の宣言は、どの `key` にも一致しません。
-- 探すのは、振り分けの起点（フォーム、無ければ手続きの対象要素）の子孫です。入力欄と同じく、`data-if` で隠した要素も対象です。`data-form-object` / `data-form-list` の中も探します。
+- 探すのは、振り分けの起点（フォーム、無ければ手続きの対象要素）の子孫です。入力欄と同じく、`data-if` で隠した要素も対象です。`data-form-object` / `data-form-list` の中も探します。起点の外にある宣言は、手続きに [`data-{event}-message-scope`](#data-event-message-scope) を宣言すると探します。
 
 **振り分けの優先は次のとおりです。** 先の段で 1 つでも当たれば、後の段は使いません。
 
@@ -5283,6 +5283,35 @@ HTTP エラー応答の本文に書かれたサーバのメッセージを、ト
 </div>
 ```
 
+##### `data-{event}-message-scope`
+
+エラーの `key` を受け取る宣言（[`data-message-key` / `data-message-key-prefix`](#data-message-key--data-message-key-prefix)）を、**振り分けの起点の外からも探します**。値は CSS セレクタです。一覧を、送るフォームとは別のカードに置く画面で、行にエラーを出せます。
+
+```html
+<div id="plan-modal" data-bind='{"rules":[{"name":"A"},{"name":"B"}]}'>
+  <form id="basic"><input name="planName"></form>
+  <div class="card">
+    <div data-each="rules" data-each-index="i">
+      <div data-message-key-prefix="{{'rules[' + i + ']'}}">{{name}}</div>
+    </div>
+    <form id="rule-edit"><input name="name"></form>
+  </div>
+  <button type="button" data-click-form="#basic" data-click-fetch="/api/save"
+    data-click-fetch-method="POST" data-click-message-scope="#plan-modal">保存</button>
+</div>
+<!-- 応答 [{"key":"rules[1].name","message":"…"}] は 2 行目（B）に付き、#rule-edit の入力欄には付きません -->
+```
+
+- 宣言は、起点の子孫と、セレクタに一致した**すべての要素**の子孫から探します。振り分けの優先は変わりません（当たる入力欄、完全一致、最も長い前方一致、フォーム全体の順）。完全一致と前方一致は、起点と範囲の宣言を合わせて比べます。範囲が起点を含んでいても、1 つの宣言に出すのは 1 回です。
+- **入力欄の振り分けは、起点の中だけです。** 範囲の中にほかのフォームの入力欄があっても、そこへは振り分けません。
+- **前回の表示を消すのは、起点と、範囲の中の宣言をした要素だけです。** 消す時点は、失敗を表示する前（エラー応答と、[`data-{event}-fetch-download`](#data-fetch-download--data-event-fetch-download) の保存の失敗）と、[`data-{event}-clear-messages`](#data-event-clear-messages) です。範囲の中のほかのフォームや要素の表示には触れません。
+- [`data-{event}-scroll-error`](#エラーハンドリング) のスクロール先は、起点と範囲の中の宣言のうち、文書の中で最初にあるエラーです。
+- [`data-no-eval`](#data-no-eval) の配下の宣言は対象外です。
+- セレクタに一致する要素が無い場合は警告を出し、起点だけで振り分けます。値が空の場合は、宣言しないのと同じです。
+- 宣言しない手続きは、これまでどおり起点の子孫だけを探します。
+- 属性名は[接頭辞](#接頭辞の規則)に従います（`data-{event}-form` と同じです）。
+- イベントを伴わない `data-fetch` では使えません。
+
 ##### `data-{event}-clear-messages`
 
 取得が成功したときに、**前回の失敗の表示を消します**。値は書きません（属性の有無で決まります）。
@@ -5294,7 +5323,7 @@ HTTP エラー応答の本文に書かれたサーバのメッセージを、ト
   data-click-clear-messages>検索</button>
 ```
 
-- 消す範囲は失敗の表示と同じです（フォーム、無ければ対象要素、それも無ければ `document.body`。[エラーハンドリング](#エラーハンドリング)）。`Haori.clearMessages()` で消すため、haori-bootstrap を併用している場合は、その枠とフィードバックが消えます。
+- 消す範囲は失敗の表示と同じです（フォーム、無ければ対象要素、それも無ければ `document.body`。[エラーハンドリング](#エラーハンドリング)）。[`data-{event}-message-scope`](#data-event-message-scope) を宣言した手続きでは、範囲の中の宣言をした要素も消します。`Haori.clearMessages()` で消すため、haori-bootstrap を併用している場合は、その枠とフィードバックが消えます。
 - **入力欄の値・バインドデータ・`data-each` の複製には触れません。** 値も初期値へ戻す [`data-{event}-reset`](#data-event-reset) と違い、検索の条件を残したまま失敗の表示だけを消せます。
 - 消すのは、応答が成功（2xx）と決まった後、バインド（処理順 9）の前です。`data-{event}-fetch-download` では保存に成功した後です。`data-{event}-after-run` が止めた場合と、保存を取り消した場合は消しません。
 - 宣言しない手続きは、従来どおり成功の応答では消しません。
@@ -5763,6 +5792,19 @@ data-{event}-history-form="#selector"        <!-- オプション: フォーム�
 - 評価結果の扱いは `{{ }}` と同じです（[プレースホルダ解決規則](#プレースホルダ解決規則)の「テキストノード」）。`null`、`undefined`、`false`、未解決参照は空になります。
 - バインドの更新のたびに評価し直し、挿入した HTML を差し替えます。初期表示で偽の `data-if` の配下や、読み込みの後に差し込んだ要素の中でも同じです。
 - 挿入した HTML は走査の対象外です。中に書いた `{{ }}` や `data-*` は評価しません。
+- HTML として描くのは、1 つのテキストに `{{{ }}}` が 1 つだけあり、前後の文字が空白（スペース・タブ・改行）だけのときです。前後の空白は、描いた HTML の前後にそのまま残ります。`&nbsp;` は空白に含めません。
+- ほかの文字や別の `{{ }}`・`{{{ }}}` と同じテキストに混ぜた `{{{ }}}` は、HTML として描かず、`{{ }}` と同じく文字として描きます。このとき、コンソールにエラー「Raw expressions are not allowed in multi-content expressions.」を出します。
+
+```html
+<div data-bind='{"html":"<strong>太字</strong>"}'>
+  <p>
+    {{{html}}}
+  </p>
+  <!-- 結果: <strong>太字</strong>（HTML として描く） -->
+  <p>本文 {{{html}}}</p>
+  <!-- 結果: 本文 &lt;strong&gt;太字&lt;/strong&gt;（文字として描く） -->
+</div>
+```
 
 **警告**: `{{{ }}}` は信頼できるデータのみに使用してください。
 
@@ -5886,7 +5928,7 @@ document.addEventListener('haori:ready', (event) => {
 
 **detail**:
 ```typescript
-{ version: string }  // ライブラリのバージョン（例: '0.73.0'）
+{ version: string }  // ライブラリのバージョン（例: '0.74.0'）
 ```
 
 > **補足**: `data-each` の描画完了を検知したい場合は、専用の完了マーカー
@@ -6299,7 +6341,7 @@ Haori.enhancers.register('choices', {init, refresh, destroy})
 
 ```javascript
 Haori.Core.dumpScope(element)
-Haori.version // '0.73.0'
+Haori.version // '0.74.0'
 ```
 
 `Haori.Haori` と `Haori.default` はグローバル自身への自己参照です
