@@ -1329,7 +1329,7 @@ async handleError(response: Response): Promise<void> {
 
 エラーメッセージの描画を始める前に、**フェッチ単位で対象スコープの既存メッセージを 1 度だけクリア**します。これにより、同じボタンを複数回押してエラー応答が繰り返されても表示は**常に最新の 1 応答分へ置き換わり**、再試行のたびにメッセージが積み増される（累積する）ことはありません。1 応答内に複数のフィールドエラーや全体エラーが含まれる場合は、クリア後にまとめて追加されるため**同一応答内のメッセージは従来どおり並んで表示**されます。クリア対象は、フォーム／対象フラグメントが特定できる場合はそのスコープ、特定できない場合は `document.body`（ページ全体の管理メッセージ）です。[`data-{event}-message-scope`](#data-event-message-scope) を宣言した手続きでは、範囲の中で `data-message-key` / `data-message-key-prefix` を宣言した要素も消します。`Haori.clearMessages(parent)` は対象配下のフォーム全体エラーとフィールド別フィードバックの双方を除去します。フォームの外の要素が表示先の場合は、その要素への表示（haori 単体では親要素に付く）も除去します。
 
-**成功の応答では、既存のメッセージを消しません。** 前回の失敗の表示を成功で消すには、[`data-{event}-clear-messages`](#data-event-clear-messages) を宣言します。
+**成功の応答では、既存のメッセージを消しません。** 前回の失敗の表示を成功で消すには、[`data-{event}-clear-messages`](#data-event-clear-messages) を宣言します。取得を伴わない手続き（行の削除や並べ替えなど）でも、同じ属性で消せます。
 
 **`data-{event}-scroll-error` を宣言した手続きでは、表示の後に最初のエラーへスクロールします。** スクロール先は、表示先（上のクリア対象と同じ要素）自身、その親要素、その子孫、その直後の兄弟の順に探した、`data-message-level="error"` を持つ最初の要素です。[`data-{event}-message-scope`](#data-event-message-scope) を宣言した手続きでは、範囲の中の宣言をした要素についても同じ順に探し、見つかったもののうち文書の中で最初にある要素へスクロールします。整列は `behavior: smooth` / `block: nearest` です。表示を差し替えるライブラリは、エラーを表示した要素にこの属性を付けることでスクロール先になります（haori-bootstrap は、全体エラーの枠と、`is-invalid` を付けた入力欄と、`data-message-key` / `data-message-key-prefix` を宣言した要素の中に作る `invalid-feedback` に付けます。ボタンなど中へ表示を入れられない要素では、枠をその直後に置きます）。
 
@@ -5314,7 +5314,7 @@ HTTP エラー応答の本文に書かれたサーバのメッセージを、ト
 
 ##### `data-{event}-clear-messages`
 
-取得が成功したときに、**前回の失敗の表示を消します**。値は書きません（属性の有無で決まります）。
+手続きが成功したときに、**前回の失敗の表示を消します**。値は書きません（属性の有無で決まります）。取得（`data-{event}-fetch`）を伴う手続きでは応答が成功したとき、取得を伴わない手続きでは手続きを実行したときに消します。
 
 ```html
 <form id="search"><input name="q"></form>
@@ -5323,10 +5323,32 @@ HTTP エラー応答の本文に書かれたサーバのメッセージを、ト
   data-click-clear-messages>検索</button>
 ```
 
+取得を伴わない手続きでも使えます。保存の失敗で行に出たエラーは、行の位置（添字）に付いています。行を削除したり並べ替えたりすると、別の行のエラーに見えるため、その手続きで消します。
+
+```html
+<div id="plan" data-bind='{"rules":[{"name":"A"},{"name":"B"}]}'>
+  <form id="basic"><input name="planName"></form>
+  <div data-each="rules" data-each-index="i">
+    <div data-message-key-prefix="{{'rules[' + i + ']'}}">
+      {{name}}
+      <button type="button"
+        data-click-data='{"rules": {{rules.filter((r, j) => j !== i)}} }'
+        data-click-bind="#plan" data-click-bind-merge
+        data-click-message-scope="#plan" data-click-clear-messages>削除</button>
+    </div>
+  </div>
+  <button type="button" data-click-form="#basic"
+    data-click-fetch="/api/plans" data-click-fetch-method="POST"
+    data-click-message-scope="#plan">保存</button>
+</div>
+```
+
+保存の応答 `[{"key":"rules[1].name","message":"…"}]` で 2 行目（B）に出たエラーは、「削除」を押すと消えます。
+
 - 消す範囲は失敗の表示と同じです（フォーム、無ければ対象要素、それも無ければ `document.body`。[エラーハンドリング](#エラーハンドリング)）。[`data-{event}-message-scope`](#data-event-message-scope) を宣言した手続きでは、範囲の中の宣言をした要素も消します。`Haori.clearMessages()` で消すため、haori-bootstrap を併用している場合は、その枠とフィードバックが消えます。
 - **入力欄の値・バインドデータ・`data-each` の複製には触れません。** 値も初期値へ戻す [`data-{event}-reset`](#data-event-reset) と違い、検索の条件を残したまま失敗の表示だけを消せます。
-- 消すのは、応答が成功（2xx）と決まった後、バインド（処理順 9）の前です。`data-{event}-fetch-download` では保存に成功した後です。`data-{event}-after-run` が止めた場合と、保存を取り消した場合は消しません。
-- 宣言しない手続きは、従来どおり成功の応答では消しません。
+- 消すのは、応答が成功（2xx）と決まった後、バインド（処理順 9）の前です。`data-{event}-fetch-download` では保存に成功した後です。取得を伴わない手続きでは、バインドの前です。`data-{event}-after-run` が止めた場合と、保存を取り消した場合は消しません。
+- 宣言しない手続きは、従来どおり成功の応答でも、取得を伴わない手続きでも消しません。
 - イベントを伴わない `data-fetch` では使えません。
 
 ##### 失敗時のアクション

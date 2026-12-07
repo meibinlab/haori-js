@@ -34,7 +34,11 @@ function buildPage(csp) {
     <form id="basic"><input name="planName"></form>
     <div class="card">
       <div data-each="rules" data-each-index="i">
-        <div class="row" data-message-key-prefix="{{'rules[' + i + ']'}}">{{name}}</div>
+        <div class="row" data-message-key-prefix="{{'rules[' + i + ']'}}"><span class="name">{{name}}</span>
+          <button type="button" class="remove"
+            data-click-data='{"rules": {{rules.filter((r, j) => j !== i)}} }'
+            data-click-bind="#plan-modal" data-click-bind-merge
+            data-click-message-scope="#plan-modal" data-click-clear-messages>削除</button></div>
       </div>
       <form id="rule-edit"><div id="edit-wrap"><input name="name"></div></form>
     </div>
@@ -74,7 +78,7 @@ async function open(page, csp, bodies) {
   });
   await page.goto('/playwright/message-scope.html');
   await page.waitForSelector('body[data-haori-ready]', {state: 'attached'});
-  await expect(page.locator('.row')).toHaveText(['A', 'B', 'C']);
+  await expect(page.locator('.row .name')).toHaveText(['A', 'B', 'C']);
 }
 
 for (const csp of [true, false]) {
@@ -116,6 +120,25 @@ for (const csp of [true, false]) {
         '必須です',
       );
       await expect(page.locator('[data-message]')).toHaveCount(1);
+    });
+
+    // 仕様「`data-{event}-clear-messages`」の「保存の応答
+    // `[{"key":"rules[1].name","message":"…"}]` で 2 行目（B）に出たエラーは、
+    // 「削除」を押すと消えます」。取得を伴わない手続きで消す。
+    test('取得を伴わない行の削除で、行のエラーが消える', async ({page}) => {
+      await open(page, csp, [
+        [{key: 'rules[1].name', message: '使えない文字があります'}],
+      ]);
+      await page.locator('#save').click();
+      await expect(page.locator('.row').nth(1)).toHaveAttribute(
+        'data-message',
+        '使えない文字があります',
+      );
+
+      await page.locator('.remove').first().click();
+
+      await expect(page.locator('.row .name')).toHaveText(['B', 'C']);
+      await expect(page.locator('[data-message]')).toHaveCount(0);
     });
   });
 }

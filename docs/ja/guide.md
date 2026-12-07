@@ -2979,6 +2979,14 @@ haori-bootstrap を併用していれば、エラーのあるフィールド直�
 - 消す範囲は失敗の表示と同じです（`data-click-form`のフォーム、無ければボタン、それも無ければ`document.body`）。
 - 入力欄の値とバインドデータには触れません。
 - 消すのは応答が成功と決まった後、バインドの前です。ダウンロードでは保存に成功した後です。
+- 取得を伴わない手続きでも使えます。保存の失敗で行に出たエラーは行の位置（添字）に付いているため、行を削除したり並べ替えたりするボタンに宣言すると、別の行のエラーに見える表示を消せます。送るフォームの外の行なら、`data-click-message-scope`も合わせて宣言します。
+
+```html
+<button type="button"
+  data-click-data='{"rules": {{rules.filter((r, j) => j !== i)}} }'
+  data-click-bind="#plan" data-click-bind-merge
+  data-click-message-scope="#plan" data-click-clear-messages>削除</button>
+```
 
 #### 画面を開いたときの取得の失敗を画面で出し分ける（`data-fetch-error-no-message`）
 
