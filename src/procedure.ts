@@ -4448,9 +4448,13 @@ ${body}
       // 表示する。ステータスごとの組を使う失敗では、その組の宣言に従う。
       const actions = this.selectErrorActions(response.status);
       const bindsBody = actions?.bind === true;
+      // 表示すると決めた失敗では、文言が無くてもステータスを表示するため、
+      // この値がそのまま `_fetch.messageShown` になる（仕様「`data-fetch-state` /
+      // `data-{event}-fetch-state`」の「自動表示したか」）。
+      const showMessages = actions?.noMessage !== true && !bindsBody;
       const responseMessage = await this.handleFetchError(
         bindsBody ? response.clone() : response,
-        actions?.noMessage !== true && !bindsBody,
+        showMessages,
       );
       if (bindsBody) {
         // 本文を表示する代わりにバインドする。バインドに失敗しても、手続きは
@@ -4465,6 +4469,7 @@ ${body}
         response.status,
         response.statusText || null,
         responseMessage,
+        showMessages,
       );
       await this.runErrorActions(response.status);
       return false;
@@ -4515,11 +4520,14 @@ ${body}
         // 扱う（同節の「保存の失敗は、失敗時のアクションではステータスの無い
         // 失敗として扱います」）。`-error-bind` は本文を読めないため使わない。
         const actions = this.selectErrorActions(null);
-        await this.showDownloadFailure(actions?.noMessage !== true);
+        const display = actions?.noMessage !== true;
+        await this.showDownloadFailure(display);
         await this.injectFetchState(
           'error',
           response.status,
           DOWNLOAD_FAILURE_MESSAGE,
+          null,
+          display,
         );
         await this.runErrorActions(null);
         return false;
@@ -7499,6 +7507,7 @@ ${body}
    * @param statusCode HTTP ステータスコード（無い場合は null）
    * @param message エラーメッセージ等（無い場合は null）
    * @param responseMessage エラー応答の本文から取り出した文言（無い場合は null）
+   * @param messageShown 失敗の文言を画面へ自動表示したかどうか
    * @returns 注入完了の Promise
    */
   private async injectFetchState(
@@ -7506,6 +7515,7 @@ ${body}
     statusCode: number | null = null,
     message: string | null = null,
     responseMessage: string | null = null,
+    messageShown = false,
   ): Promise<void> {
     const targets = this.options.fetchStateFragments;
     if (!targets || targets.length === 0) {
@@ -7519,6 +7529,7 @@ ${body}
       statusCode: number | null;
       message: string | null;
       responseMessage: string | null;
+      messageShown: boolean;
       receivedBytes?: number;
       totalBytes?: number | null;
     } = {
@@ -7529,6 +7540,7 @@ ${body}
       statusCode,
       message,
       responseMessage,
+      messageShown,
     };
     if (this.options.download) {
       // 進み具合はダウンロードのときだけ入れる（仕様「`data-fetch-state` /

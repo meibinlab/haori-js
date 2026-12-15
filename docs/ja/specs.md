@@ -1,7 +1,7 @@
 # Haori.js 技術仕様書
 
-バージョン: 0.74.0
-最終更新: 2026-12-06
+バージョン: 0.75.0
+最終更新: 2026-12-15
 
 ## 目次
 
@@ -4610,14 +4610,15 @@ data-click-fetch-state      <!-- イベント起点の場合は data-{event}-fet
 | `statusCode` | number \| null | HTTP ステータスコード。取得できない場合は `null` |
 | `message` | string \| null | エラーメッセージ。HTTP エラー時は `statusText`、ネットワーク断時は例外メッセージ、[ダウンロード](#data-fetch-download--data-event-fetch-download)の保存の失敗では `ファイルを保存できませんでした`。無い場合は `null` |
 | `responseMessage` | string \| null | HTTP エラー応答の本文から取り出した文言（下記）。取り出せない場合と、HTTP エラー以外の状態では `null` |
+| `messageShown` | boolean | この失敗で、Haori が失敗の文言を画面へ自動表示したなら `true`（下記）。それ以外は `false` |
 | `receivedBytes` | number | 受け取ったバイト数。ダウンロードのときだけ入ります（下記） |
 | `totalBytes` | number \| null | 応答全体のバイト数。分からない場合は `null`。ダウンロードのときだけ入ります（下記） |
 
 **注入タイミング**:
 - フェッチ開始直前に `status="loading"`
-- HTTP エラー応答（4xx/5xx）で `status="error"`（`statusCode` に HTTP ステータス、`message` に `statusText`、`responseMessage` に本文の文言）
+- HTTP エラー応答（4xx/5xx）で `status="error"`（`statusCode` に HTTP ステータス、`message` に `statusText`、`responseMessage` に本文の文言、`messageShown` に自動表示したか）
 - ネットワーク断・タイムアウト等の例外で `status="error"`（`statusCode` は `null`、`message` に例外メッセージ）
-- [ダウンロード](#data-fetch-download--data-event-fetch-download)の保存の失敗で `status="error"`（`statusCode` は応答のステータス、`message` に `ファイルを保存できませんでした`）
+- [ダウンロード](#data-fetch-download--data-event-fetch-download)の保存の失敗で `status="error"`（`statusCode` は応答のステータス、`message` に `ファイルを保存できませんでした`、`messageShown` に自動表示したか）
 - バインド反映後に `status="success"`（`statusCode` に HTTP ステータス）
 - ダウンロード（[`data-fetch-download`](#data-fetch-download--data-event-fetch-download)）では、応答本文を受け取っている間も `status="loading"` のまま `receivedBytes` を更新
 
@@ -4646,6 +4647,23 @@ HTTP エラー応答の本文に書かれたサーバのメッセージを、ト
 - [`data-{event}-error-no-message`](#失敗時のアクション) で自動表示を止めた場合も入ります（非イベントの `data-fetch-error-no-message`、`data-poll-error-no-message` も同じです）。
 
 画面が `_fetch` で失敗を出し分ける場合は、応答本文の自動表示と重ならないよう、表示を止める宣言を併記してください。イベントの手続きでは `data-{event}-error-no-message`、非イベントの `data-fetch` では `data-fetch-error-no-message` です（[失敗時のアクション](#失敗時のアクション)の「対象の手続き」）。
+
+**自動表示したか（`messageShown`）**:
+
+画面に置いた固定の文言を、Haori が失敗の文言を自動表示したときだけ隠すためのキーです。注入先を複数の手続きで共有し、一部の手続きだけが `data-{event}-error-no-message` で自動表示を止めている画面では、`responseMessage` の有無では「実際に表示したか」が分かりません。
+
+```html
+<p data-if="!!(_fetch?.error && !_fetch?.messageShown)">通信できませんでした。</p>
+```
+
+- `true` になるのは、次の自動表示を行った失敗です。
+  - HTTP エラー応答（4xx/5xx）で、本文の文言、または文言が無い場合の `${status} ${statusText}` を表示した場合（[エラーハンドリング](#エラーハンドリング)）
+  - [ダウンロード](#data-fetch-download--data-event-fetch-download)の保存の失敗で、`ファイルを保存できませんでした` を表示した場合
+- 次の場合は `false` です。
+  - [`data-{event}-error-no-message`](#失敗時のアクション) で表示を止めた場合（非イベントの `data-fetch-error-no-message`、`data-poll-error-no-message`、ステータスごとの組の `-error-{ステータス}-no-message` も同じです）
+  - [`data-{event}-error-bind`](#失敗時のアクション) で、表示する代わりに本文をバインドした場合
+  - ネットワーク断などの例外（自動表示を行いません）
+  - `loading` / `success` の状態
 
 **ダウンロードの進み具合（`receivedBytes` / `totalBytes`）**:
 
@@ -5950,7 +5968,7 @@ document.addEventListener('haori:ready', (event) => {
 
 **detail**:
 ```typescript
-{ version: string }  // ライブラリのバージョン（例: '0.74.0'）
+{ version: string }  // ライブラリのバージョン（例: '0.75.0'）
 ```
 
 > **補足**: `data-each` の描画完了を検知したい場合は、専用の完了マーカー
@@ -6363,7 +6381,7 @@ Haori.enhancers.register('choices', {init, refresh, destroy})
 
 ```javascript
 Haori.Core.dumpScope(element)
-Haori.version // '0.74.0'
+Haori.version // '0.75.0'
 ```
 
 `Haori.Haori` と `Haori.default` はグローバル自身への自己参照です

@@ -1,6 +1,6 @@
 # Haori.js 利用ガイド
 
-バージョン: 0.74.0
+バージョン: 0.75.0
 
 ## 目次
 
@@ -2787,6 +2787,7 @@ haori-bootstrap を併用していれば、エラーのあるフィールド直�
 | `_fetch.statusCode` | HTTP ステータスコード（取得できない場合は `null`） |
 | `_fetch.message` | エラーメッセージ（HTTP の場合は `statusText`、ネットワーク断の場合は例外メッセージ。無い場合は `null`） |
 | `_fetch.responseMessage` | HTTP エラー応答の本文に書かれたメッセージ（JSON の `message`・`messages`・`errors` などは改行で連結。取り出せない場合とネットワーク断の場合は `null`） |
+| `_fetch.messageShown` | この失敗で、Haori が失敗の文言を画面へ自動表示したなら `true`。`-error-no-message` で止めた場合・`-error-bind` でバインドした場合・ネットワーク断・成功と読み込み中は `false`（0.75.0 以降） |
 
 ```html
 <!-- 取得先の領域自身に状態を注入する（値を省略すると自要素が対象） -->
@@ -2919,6 +2920,26 @@ haori-bootstrap を併用していれば、エラーのあるフィールド直�
 - `_fetch.responseMessage` を読むため、`data-click-fetch-state` の注入先を自要素か祖先にします。
 - 本文から文言を取り出せない場合（空の本文など）は `null` です。`??` で代わりの文言を書いておきます。
 - `-error-status` を宣言すると、列挙したステータスのときだけ表示を止めます。上の例では 500 などの想定外の失敗は、今までどおりボタンの中に表示されます。
+
+#### 自動表示しなかった失敗にだけ、固定の文言を出す
+
+応答を受け取れない失敗（ネットワーク断など）のために固定の文言を置くと、Haori が本文の文言を自動表示した失敗では、似た文が 2 つ並びます。`_fetch.messageShown` は、その失敗で Haori が文言を自動表示したときだけ `true` になります（0.75.0 以降）。
+
+```html
+<form id="chat-state">
+  <p data-if="!!(_fetch?.error && !_fetch?.messageShown)">通信できませんでした。</p>
+  <button type="button" data-click-fetch="/api/send"
+    data-click-fetch-state="#chat-state">送信</button>
+  <button type="button" data-click-fetch="/api/choice"
+    data-click-fetch-state="#chat-state"
+    data-click-error-no-message>選ぶ</button>
+</form>
+```
+
+- 「送信」の 5xx では本文の文言を自動表示するため、固定の文言は出ません。
+- 「選ぶ」は自動表示を止めているため、5xx でも固定の文言が出ます。注入先を共有していても、手続きごとに書き分けられます。`_fetch.responseMessage` の有無では、この区別ができません（表示を止めた手続きでも文言は入ります）。
+- ネットワーク断では自動表示を行わないため、固定の文言が出ます。
+- 本文に文言が無い 5xx では、Haori が `503 Service Unavailable` のようにステータスを自動表示するため、`true` になり固定の文言は出ません。
 
 #### 失敗のステータスで動きを書き分ける（`data-click-error-{ステータス}-*`）
 
