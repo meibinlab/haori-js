@@ -1130,11 +1130,17 @@ export default class Core {
         // すでに処理済みもしくは遅延処理の属性はスキップ
         continue;
       }
-      const value = fragment.getRawAttribute(name);
-      if (value !== null) {
+      if (fragment.getRawAttribute(name) !== null) {
         attributeChain = attributeChain.then(() => {
           fragment.markInitialized();
-          return Core.setAttribute(fragment.getTarget(), name, value);
+          // 値は適用する時点で読む。走査を始めた時点で読むと、付け直した直後に
+          // 外部のスクリプトが変えた属性（監視が先に取り込む）を、付け直す前の値で
+          // 書き戻してしまう（仕様「監視対象」の「付け直す前の値へ書き戻しません」）。
+          return Core.setAttribute(
+            fragment.getTarget(),
+            name,
+            fragment.getRawAttribute(name),
+          );
         });
       }
     }
@@ -1583,7 +1589,13 @@ export default class Core {
       chain = chain.then(() =>
         Form.syncAncestorArgForms(fragment, resetSequence, origin, previous),
       );
-      chain = chain.then(() => Core.evaluateAll(fragment, skipFragments));
+      // 非表示の `data-if` の分岐の中は再評価しない（`isInsideHiddenIfBranch()`）。
+      // 表示は待つ間に変わりうるので、この段の時点で判定する。
+      chain = chain.then(() =>
+        Core.isInsideHiddenIfBranch(fragment)
+          ? undefined
+          : Core.evaluateAll(fragment, skipFragments),
+      );
       // (c) 入力欄への書き戻しは行生成より前に走るため、候補を `data-each` で流し込む
       // `<select>` では代入した時点で該当する `<option>` がまだ無く、供給された値が
       // 画面に載らない。候補が揃ったこの時点で載せ直す。初期化の判定は入力欄ごとに
@@ -2509,6 +2521,33 @@ export default class Core {
    */
   public static evaluateText(fragment: TextFragment): Promise<void> {
     return fragment.evaluate();
+  }
+
+  /**
+   * 祖先に、非表示の `data-if` の分岐があるかを判定します。
+   *
+   * 再評価（`evaluateAll()`）は、上から降りる途中では非表示の分岐へ入りません。
+   * 初期化・バインド更新・`data-{event}-click` のように対象の要素から直接
+   * 再評価を始める入口は、この判定で非表示の分岐の中を飛ばします。飛ばさないと、
+   * 配下の `data-attr-disabled` が評価し直され、`data-if` が付けた `disabled` が
+   * 外れます（仕様「data-if の動作」の「配下は再評価しない」）。
+   *
+   * 判定の基準は内部状態です（同節の「判定の基準は内部状態」）。
+   *
+   * @param fragment 対象フラグメント
+   * @returns 祖先に非表示の分岐がある場合は true
+   */
+  public static isInsideHiddenIfBranch(fragment: ElementFragment): boolean {
+    for (
+      let ancestor = fragment.getParent();
+      ancestor !== null;
+      ancestor = ancestor.getParent()
+    ) {
+      if (!ancestor.isVisible()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

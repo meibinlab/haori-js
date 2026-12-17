@@ -3179,7 +3179,10 @@ export default class Form {
     // 後にすると、宣言バインドで値が決まる入力について「収集した空の値」を
     // バインドデータへ書いてから DOM だけが評価結果へ変わるため、画面とバインド
     // データ（および `{{キー}}` の参照結果）が食い違ったまま残る。
-    await Core.evaluateAll(fragment);
+    // 非表示の `data-if` の分岐の中は再評価しない（`Core.isInsideHiddenIfBranch()`）。
+    if (!Core.isInsideHiddenIfBranch(fragment)) {
+      await Core.evaluateAll(fragment);
+    }
 
     // 祖先が所有するレコードを参照しているだけのフォームを、そのレコードの内容へ
     // 戻す。再評価の後に行うのは、`data-each` で流し込む候補がここで描き直される

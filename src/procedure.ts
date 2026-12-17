@@ -4747,7 +4747,11 @@ ${body}
     // bind 後の最新 DOM を参照させるため click 前に再評価する。
     // 複数フラグメントは直列実行：各 click が前の evaluateAll 完了後に発火する。
     for (const fragment of fragments) {
-      await Core.evaluateAll(fragment);
+      // 非表示の `data-if` の分岐の中は再評価しない（`Core.isInsideHiddenIfBranch()`）。
+      // 再評価すると `data-if` が付けた `disabled` が外れ、見えない対象が押される。
+      if (!Core.isInsideHiddenIfBranch(fragment)) {
+        await Core.evaluateAll(fragment);
+      }
       const target = fragment.getTarget();
       if (awaitOutcome) {
         // 前のクリックの結果が残っていると、今回のクリックが手続きを起こさな
