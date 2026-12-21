@@ -2259,6 +2259,8 @@ export default class Form {
    * @param resetSequence 更新が始まった時点の初期化の通番
    * @param origin 値の由来（通番と種別）。渡すと入力欄ごとに適用可否を判定します
    * @param previous 更新前の祖先の生バインドデータ。渡すと値が変わったキーだけ解除する
+   * @param clearEdits コピーを解除するとき、解除したキーを参照する欄の編集の印も
+   *     解除するか（`SetBindingDataOptions.clearReleasedCopyEdits`）
    * @returns 反映完了の Promise
    */
   public static syncAncestorArgForms(
@@ -2266,6 +2268,7 @@ export default class Form {
     resetSequence: number,
     origin: ValueChangeOrigin | null = null,
     previous: Record<string, unknown> | null = null,
+    clearEdits = false,
   ): Promise<void> {
     const promises: Promise<void>[] = [];
     for (const {form, key} of Form.collectArgForms(fragment)) {
@@ -2299,7 +2302,7 @@ export default class Form {
       if (changed.length === 0) {
         continue;
       }
-      promises.push(Form.releaseOwnCopy(form, changed, origin));
+      promises.push(Form.releaseOwnCopy(form, changed, origin, clearEdits));
     }
     return Promise.all(promises).then(() => undefined);
   }
@@ -2365,12 +2368,14 @@ export default class Form {
    * @param form フォームのElementFragment
    * @param keys 取り除くキー名の一覧
    * @param origin 値の由来（通番と種別）。祖先の更新を起こした操作のものを引き継ぐ
+   * @param clearEdits 取り除いたキーを参照する欄の編集の印を解除するか
    * @returns 反映完了の Promise
    */
   private static releaseOwnCopy(
     form: ElementFragment,
     keys: string[],
-    origin: ValueChangeOrigin | null = null,
+    origin: ValueChangeOrigin | null,
+    clearEdits: boolean,
   ): Promise<void> {
     const raw = form.getRawBindingData();
     if (raw === null) {
@@ -2382,9 +2387,20 @@ export default class Form {
     }
     // 由来が分かっている場合は、その通番と種別を引き継ぐ（呼び出し時点で発番し直すと、
     // 祖先の更新を起こした操作より新しい番号を得てしまう）。
+    const sequence = origin?.sequence ?? ElementFragment.nextSequence();
+    // 複製を外すと、外したキーを参照する欄は祖先の値で決まる。印を解くのは、祖先の
+    // 更新が編集の権威を譲る供給のときの、その欄だけにする。配下すべての印を解くと、
+    // 関係のない欄の編集まで宣言バインドの評価結果へ戻る（仕様「ユーザー編集と宣言
+    // バインドの権威」の「外れるキーと関係のない欄の印は、複製が外れても残ります」）。
+    // 配下すべてを解く供給（`Core.setBindingData()` の直接呼び出しなど）は、祖先の
+    // 側で解除済み。
+    if (clearEdits) {
+      Core.clearUserEditMarksSuppliedBy(form, keys, sequence);
+    }
     return Core.setBindingData(form.getTarget(), rest, {
       kind: origin?.kind ?? 'supply',
-      sequence: origin?.sequence ?? ElementFragment.nextSequence(),
+      sequence,
+      clearUserEdits: false,
     });
   }
 
@@ -2450,7 +2466,10 @@ export default class Form {
     if (raw && Object.prototype.hasOwnProperty.call(raw, key)) {
       // コピーを解除すれば、フォーム自身のバインドデータ更新に伴う逆方向同期で
       // 入力欄へ反映される（`resolveSyncValues()` が祖先へフォールバックする）。
-      return Form.releaseOwnCopy(form, [key], origin);
+      // 流し込む値は印ではなく通番で適用の可否が決まるため、印は解かない（仕様
+      // 「ユーザー編集と宣言バインドの権威」の「`name` で入力欄へ流し込まれる値
+      // （…`data-form-arg`…）は、印ではなく通し番号で適用の可否が決まります」）。
+      return Form.releaseOwnCopy(form, [key], origin, false);
     }
     return Form.syncValues(form, value, false, origin);
   }

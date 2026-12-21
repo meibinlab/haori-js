@@ -114,6 +114,17 @@ export interface SetBindingDataOptions {
    * 通常の再取得を区別して解除するため、ここで重ねて解除してはいけません）。
    */
   readonly clearUserEdits?: boolean;
+  /**
+   * 配下のフォームが双方向コミットで作った複製を外すとき、外したキーを宣言
+   * バインドで参照する欄から、ユーザー編集の印を解除するか（既定 false）。
+   *
+   * 複製に遮られていた欄は、`Procedure.reconcileUserEditsForBind()` の解除の対象に
+   * なりません。複製が外れるとその欄は祖先の値で決まるため、応答（または
+   * `data-{event}-data`）の反映で編集の権威を譲る経路だけ `true` にします
+   * （仕様「ユーザー編集と宣言バインドの権威」）。`clearUserEdits` で配下すべてを
+   * 解除する更新には要りません。
+   */
+  readonly clearReleasedCopyEdits?: boolean;
 }
 
 type DerivedSubtreeSignatureSource = 'evaluateAll' | 'refresh';
@@ -1587,7 +1598,13 @@ export default class Core {
       // 再評価より前に行うのは自フォームへの書き戻しと同じ理由（宣言バインドの
       // 評価結果を後から入れ直す）。初期化の判定はフォームごとに行う。
       chain = chain.then(() =>
-        Form.syncAncestorArgForms(fragment, resetSequence, origin, previous),
+        Form.syncAncestorArgForms(
+          fragment,
+          resetSequence,
+          origin,
+          previous,
+          options.clearReleasedCopyEdits ?? false,
+        ),
       );
       // 非表示の `data-if` の分岐の中は再評価しない（`isInsideHiddenIfBranch()`）。
       // 表示は待つ間に変わりうるので、この段の時点で判定する。

@@ -5713,6 +5713,10 @@ ${body}
                 // ユーザー編集の印は reconcileUserEditsForBind が解除済み。ポーリング
                 // と通常の再取得を区別するため、ここで重ねて解除してはいけない。
                 clearUserEdits: false,
+                // 配下のフォームの複製が外れて祖先の値で決まるようになる欄は、
+                // reconcileUserEditsForBind の解除が届かない（複製に遮られる）ため、
+                // 外す側で解除する。
+                clearReleasedCopyEdits: this.yieldsUserEditsToBind(),
               },
             ),
           );
@@ -5795,6 +5799,7 @@ ${body}
                   this.reentrantBind && fragment.isExecutingBindingWork(),
                 sequence: this.operationSequence,
                 clearUserEdits: false,
+                clearReleasedCopyEdits: this.yieldsUserEditsToBind(),
               },
             ),
           );
@@ -5811,6 +5816,20 @@ ${body}
         return undefined;
       });
     });
+  }
+
+  /**
+   * このバインドが、送信時点までのユーザー編集の権威を反映するデータへ譲るかを
+   * 返します。
+   *
+   * 譲らないのは、ポーリング（利用者が要求していない自動取得）と、フェッチを
+   * 伴わない `change` / `input` の双方向コミット（反映するデータが編集値そのもの）
+   * です（仕様「ユーザー編集と宣言バインドの権威」）。
+   *
+   * @returns 譲る場合 true
+   */
+  private yieldsUserEditsToBind(): boolean {
+    return this.eventType !== 'poll' && !this.twoWayCommitBind;
   }
 
   /**
@@ -5861,7 +5880,7 @@ ${body}
     // 他のフェッチと同じ扱いにすると、入力してからしばらく置いた値が次の取得で
     // 静かに消える。そのため印は解除せず、これまでの編集すべてを応答へ上書きし直す。
     const isAutomaticPoll = this.eventType === 'poll';
-    if (!isAutomaticPoll && !this.twoWayCommitBind) {
+    if (this.yieldsUserEditsToBind()) {
       // 送信時点までの編集は応答に権威を譲る。それより後の編集の印は残るため、
       // 飛行中の通信の応答で新しい編集が消えることはない。譲るのは応答で値が
       // 決まる欄だけで、応答と関係のない欄の入力は残す。
@@ -5922,7 +5941,7 @@ ${body}
     // ポーリングは利用者が要求した再取得ではないため、印は解除せずこれまでの編集
     // すべてを応答へ上書きし直す（`reconcileUserEditsForBind()` と同じ規則）。
     const isAutomaticPoll = this.eventType === 'poll';
-    if (!isAutomaticPoll && !this.twoWayCommitBind) {
+    if (this.yieldsUserEditsToBind()) {
       Core.clearUserEditMarks(row, baseline);
     }
     const edited = Form.getValuesEditedAfter(
