@@ -1,6 +1,6 @@
 # Haori.js 利用ガイド
 
-バージョン: 0.75.1
+バージョン: 0.76.0
 
 ## 目次
 
@@ -5105,6 +5105,31 @@ Haori.enhancers.register('choices', {
 - 外部ライブラリが生成した DOM は `data-external` で監視対象から外してください。`data-external` の配下で連携が生成した入力（Choices.js の絞り込み欄など）はフォーム値として収集されず、`register()` の置き場所や、`data-external` の要素ごと移動したかどうかでも変わりません。ただしネイティブの submit（`formaction` を含む）はブラウザが名前付きの入力をそのまま送るため、送らせたくない生成入力は `name` を外してください。
 - `init` が `data-external` の外に生成した宣言（`{{式}}` や `data-*`）は、初期表示の途中でも後から追加した要素と同じく処理されます。ただし、既にある要素を生成した要素で包んだ場合、その生成要素（中の宣言を含む）は初期表示では処理しません。要素を包んだり移したりするライブラリには `data-external` を併用してください。
 - `init` の失敗はログに記録して先へ進みます。1 つの連携の失敗で画面が止まりません。
+
+### 郵便番号から住所を入れる（組み込みの `postal-jp`）
+
+郵便番号を入れると住所の欄を埋める連携が、登録なしで使えます（0.76.0 以降）。欄の目印は YubinBango と同じクラス名です。
+
+```html
+<form data-form-object="customer">
+  <div data-enhance="postal-jp">
+    <input name="postalCode" class="p-postal-code">
+    <select name="prefecture" class="p-region">…</select>
+    <input name="municipality" class="p-locality">
+    <input name="town" class="p-street-address">
+    <!-- 1 行の送付先の欄は、複数の目印を 1 つの欄へ付ける -->
+    <input name="shipTo" class="p-region p-locality p-street-address">
+  </div>
+</form>
+```
+
+YubinBango はキーを離すたびに住所を引き直し、住所の欄を空にしてから入れ直します。そのため、欄へ Tab で入っただけで番地が消えます。`postal-jp` は**郵便番号が前回から変わったときだけ**引くので、こうしたことは起きません。
+
+- 郵便番号は全角数字・ハイフン・〒が混ざっていても、7 桁の数字にそろえて比べます。
+- ダイアログを開いて保存済みの値を入れた場合（`data-{event}-reset`・`Core.setBindingData()` での復元を含む）は、その値を「前回の値」とみなします。開いただけで住所が書き直されることはありません。
+- 入れた欄には `change` を起こすので、双方向バインディングと送信値にそのまま載ります。
+- 応答を待つあいだに住所の欄を手で直した場合は、その欄を上書きしません。
+- 住所データは `yubinbango.github.io` から取得します。CSP を設定している画面では、`connect-src` にこの取得先を足してください。
 
 ### select 拡張ライブラリ（Choices.js）との連携（`data-each-rendered-run-handler` を使う書き方）
 

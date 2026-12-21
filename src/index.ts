@@ -14,6 +14,8 @@ import Log from './log';
 import Queue from './queue';
 // ブラウザ運用時の監視・自動起動（本番動作）は observer モジュールが担います
 import './observer';
+// 組み込みの連携 `postal-jp`（郵便番号から住所を補完）を登録します
+import './postal_jp';
 
 // メインクラスとユーティリティをエクスポート
 export {Core, Enhance, Env, Fragment, Form, Haori, Log, Queue};

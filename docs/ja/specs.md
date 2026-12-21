@@ -1,7 +1,7 @@
 # Haori.js 技術仕様書
 
-バージョン: 0.75.1
-最終更新: 2026-12-16
+バージョン: 0.76.0
+最終更新: 2026-12-21
 
 ## 目次
 
@@ -2726,6 +2726,52 @@ Haori.enhancers.register('choices', {
 - `data-if` が偽の分岐の中の要素には、`data-enhance` の `init` と同じく `new` を呼びません。分岐が表示へ切り替わり、分岐の中の描画と初期値の反映が済んでから呼びます（[`data-enhance`](#data-enhance)）。
 - `new` の呼び出しが `data-external` の外で起こした DOM の変更は、`data-enhance` と同じく、初期スキャンの途中でも後から追加されたノードと同じく取り込みます。
 - 対象のグローバルは、Haori の初期スキャンより前に定義されている必要があります（解決できない場合は開発モードで一度だけ警告します）。
+
+#### `postal-jp`（郵便番号から住所を補完）
+
+組み込みの連携です（0.76.0 以降）。`data-enhance="postal-jp"` を宣言した要素の配下で、利用者が郵便番号の欄に入れた値から住所を引き、住所の欄へ入れます。登録は不要です（同じ名前で `Haori.enhancers.register()` すると、登録した側に置き換わります）。欄の目印は YubinBango と同じクラス名なので、`data-enhance-new="YubinBango.MicroformatDom"` を `data-enhance="postal-jp"` に書き換えるだけで移れます。
+
+```html
+<form data-form-object="customer">
+  <div data-enhance="postal-jp">
+    <input name="postalCode" class="p-postal-code">
+    <select name="prefecture" class="p-region">…</select>
+    <input name="municipality" class="p-locality">
+    <input name="town" class="p-street-address">
+  </div>
+</form>
+```
+
+**欄の目印**:
+
+| クラス | 入れる値 |
+|---|---|
+| `p-postal-code` | 郵便番号の欄（読むだけ）。複数あれば文書順につなぎます（3 桁と 4 桁に分けた形） |
+| `p-region-id` | 都道府県コード（`1`〜`47`） |
+| `p-region` | 都道府県名。`<select>` では、値か表示の文字が都道府県名と一致する選択肢、または値が都道府県コードと一致する選択肢を選びます。一致する選択肢が無ければ変えません |
+| `p-locality` | 市区町村 |
+| `p-street-address` | 町域 |
+| `p-extended-address` | 町域より後の部分（住所データにある場合だけ。無ければ空） |
+
+1 つの入力欄に `p-region`・`p-locality`・`p-street-address`・`p-extended-address` の複数を付けた場合は、この順につないで入れます（1 行の送付先の欄）。
+
+**引く契機**:
+
+- **前回引いた郵便番号から値が変わったときだけ引きます。** 郵便番号の欄の `input` / `change` で、欄の値を 7 桁の数字へそろえて（全角数字は半角へ直し、ハイフン・空白などの数字以外を除いて）比べます。7 桁にならない値では引きません。
+- 値の変わらない操作（欄へのフォーカスの出入り、Ctrl+A・Ctrl+C、矢印キー）では引きません。入力のイベントが起きないか、起きても値が前回と同じためです。
+- **画面が欄へ入れた値は、引いたものとみなします。** 適用したとき、再同期（`refresh`。リセットや Haori による値の書き込みの後）、郵便番号の欄へフォーカスが入ったときに、その時点の値を「前回引いた郵便番号」として控えます。保存済みの値を復元したダイアログ（`data-{event}-reset`・`Core.setBindingData()` を含む）で番地が消えることはありません。
+
+**入れ方**:
+
+- 住所を入れた欄には `change` を起こします。双方向バインディングとフォームの値の収集に、そのまま載ります。
+- **応答を待つあいだに郵便番号の欄が変わっていれば、その応答は使いません。** 住所の欄のうち、応答を待つあいだに値が変わった欄（利用者が手で直した欄）は上書きしません。
+- 郵便番号が住所データに無い場合は、住所の欄に触れません。
+- 要素が DOM から外れたとき（`destroy`）は、入力を聞くのをやめます。
+
+**住所データ**:
+
+- `https://yubinbango.github.io/yubinbango-data/data/{上 3 桁}.js` から取得します。スクリプトとして実行せず、`fetch` で文字列として取り、包み（`$yubin(...)`）を外して JSON として読みます。CSP モードでも動きます（CSP の `connect-src` でこの取得先を許してください）。
+- 上 3 桁ごとに覚え、同じ上 3 桁は取り直しません。取得に失敗した場合は覚えず、`warn` ログを出して住所の欄に触れません。その郵便番号は引いたものとみなさず、次の `input` / `change` で取り直します。取得は画面の操作を止めません。
 
 #### 外部ライブラリが書き込んだ入力値
 
@@ -5969,7 +6015,7 @@ document.addEventListener('haori:ready', (event) => {
 
 **detail**:
 ```typescript
-{ version: string }  // ライブラリのバージョン（例: '0.75.1'）
+{ version: string }  // ライブラリのバージョン（例: '0.76.0'）
 ```
 
 > **補足**: `data-each` の描画完了を検知したい場合は、専用の完了マーカー
@@ -6382,7 +6428,7 @@ Haori.enhancers.register('choices', {init, refresh, destroy})
 
 ```javascript
 Haori.Core.dumpScope(element)
-Haori.version // '0.75.1'
+Haori.version // '0.76.0'
 ```
 
 `Haori.Haori` と `Haori.default` はグローバル自身への自己参照です
