@@ -1613,6 +1613,22 @@ export default class Core {
           ? undefined
           : Core.evaluateAll(fragment, skipFragments),
       );
+      // (b2) 行の中のチェックボックス・ラジオボタンと複数選択の `<select>` は、(a) の
+      // 時点でまだ行が無いため値が入らない。行を描いた後に入れ直す（仕様「`data-each`
+      // で生成された行への値反映」）。値は (a) と同じく書く直前のバインドデータから
+      // 読むため、間に初期化が入れば初期化後の値を入れる。
+      if (element.tagName === 'FORM') {
+        chain = chain.then(() =>
+          Form.syncChoiceInputsAfterRender(
+            fragment,
+            Form.resolveSyncValues(
+              fragment,
+              fragment.getRawBindingData() ?? resolvedData,
+            ),
+            origin,
+          ),
+        );
+      }
       // (c) 入力欄への書き戻しは行生成より前に走るため、候補を `data-each` で流し込む
       // `<select>` では代入した時点で該当する `<option>` がまだ無く、供給された値が
       // 画面に載らない。候補が揃ったこの時点で載せ直す。初期化の判定は入力欄ごとに

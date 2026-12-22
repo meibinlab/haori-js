@@ -1,6 +1,6 @@
 # Haori.js 利用ガイド
 
-バージョン: 0.76.1
+バージョン: 0.77.0
 
 ## 目次
 
@@ -1248,6 +1248,25 @@ window.__HAORI_EVALUATION_PROFILE__.report()
 ```
 
 上の例では、`data-bind` や `data-fetch` によってフォームのバインディングデータが `{ mailImapSsl: true }` へ更新されるとチェックが入り、`{ mailImapSsl: false }` へ更新されるとチェックが外れます。
+
+### レシピ: 候補の一覧と選択を同時に入れる
+
+候補を `data-each` で描き、選んだものを同じ `name` のチェックボックスで配列に集める画面では、候補と選択を 1 回の更新で入れられます（0.77.0 以降）。行を描いた後に、新しく描いたチェックボックスへ選択が入ります。
+
+```html
+<form id="f" data-bind='{"rows":null,"selectedIds":[]}'>
+  <button type="button"
+    data-click-fetch="/api/candidates"
+    data-click-bind="#f" data-click-bind-merge>候補を読み込む</button>
+  <div data-each="rows || []" data-each-key="id" data-each-arg="row">
+    <label><input type="checkbox" name="selectedIds" data-form-list value="{{row.id}}">{{row.id}}</label>
+  </div>
+</form>
+<!-- 応答 {"rows":[{"id":"1"},{"id":"2"},{"id":"3"}],"selectedIds":["1","3"]} で 1 と 3 にチェックが付き、そのまま送れます -->
+```
+
+- ラジオボタンと複数選択の `<select>` も同じです。
+- 行を足すだけの更新（`selectedIds` を含まない応答）では、前からあった行で選んだ値が残ります。
 
 ### レシピ: 繰り返し行の中でラジオボタンを使う（`data-form-name`）
 
@@ -2661,6 +2680,13 @@ haori-bootstrap を併用していれば、エラーのあるフィールド直�
 - `[{"key":"rules[1].name","message":"…"}]` は 2 行目の行に付きます。`rules[1].chargeItemType` など、`rules[1]` で始まる `key` も同じ行に付きます（`rules[10]` は 2 行目に付きません）。
 - `key` と完全に一致するものだけを受け取るなら `data-message-key="{{'rules[' + i + '].name'}}"` と書きます。
 - 優先は「当たる入力欄 → `data-message-key` → 最も長い `data-message-key-prefix` → フォーム全体」です。入力欄の振り分けはこれまでと変わりません。
+- 例外として、当たる入力欄が `data-form-list` を付けたチェックボックス（行ごとに描いた同じ `name` の群）だけのときは、`key` と完全に一致する `data-message-key` の宣言を先に使います（0.77.0 以降）。宣言が無ければ最初のチェックボックスにだけ出ます。行の数だけ同じ文が並びません。
+  ```html
+  <div data-message-key="customerIds"></div>  <!-- 「送る顧客を選んでください。」はここにだけ出る -->
+  <div data-each="rows" data-each-key="id" data-each-arg="row">
+    <input type="checkbox" name="customerIds" data-form-list value="{{row.id}}">
+  </div>
+  ```
 - haori 単体では行の要素自身に `data-message` が付き、haori-bootstrap では行の末尾に `invalid-feedback` が出ます。`data-click-scroll-error` のスクロール先にもなります。
 - 表の行では `<tr>` ではなく `<td>` に書いてください。
 

@@ -1171,6 +1171,69 @@ export default class Form {
   }
 
   /**
+   * 行を描いた後に、チェックボックス・ラジオボタンの群と複数選択の `<select>` へ、
+   * もう一度値をイベントなしで設定します。
+   *
+   * 入力欄への書き戻し（`syncValues()`）は `data-each` の行を描く前に走るため、行と
+   * 選択の値を 1 回の更新で入れると、その更新で描いた行の入力要素に選択が入り
+   * ません（仕様「`data-each` で生成された行への値反映」の「行の中のチェック
+   * ボックス・ラジオボタンと複数選択の `<select>` も、新しく描いた行へ値を入れます」）。
+   * 選択を決める値は行の数に依らないため、描いた後に入れ直しても他の行の値を
+   * ずらしません。
+   *
+   * `data-form-list` を付けた行のコンテナの配下は、行単位の反映が担うため扱い
+   * ません。`data-form-detach` の配下と、値に無いキーも扱いません。適用の可否は
+   * `origin` の通番で入力欄ごとに判定します。
+   *
+   * @param form フォームのElementFragment
+   * @param values フォームに設定する値のオブジェクト
+   * @param origin 値の由来（通番と種別）
+   * @returns Promise（DOMの更新が完了したら解決される）
+   */
+  public static syncChoiceInputsAfterRender(
+    form: ElementFragment,
+    values: Record<string, unknown>,
+    origin: ValueChangeOrigin,
+  ): Promise<void> {
+    const promises: Promise<void>[] = [];
+    const visit = (
+      fragment: ElementFragment,
+      scope: Record<string, unknown>,
+    ): void => {
+      if (fragment.hasAttribute(`${Env.prefix}form-detach`)) {
+        return;
+      }
+      const name = Form.resolveFieldName(fragment);
+      const value = name ? scope[String(name)] : undefined;
+      if (
+        typeof value !== 'undefined' &&
+        (Form.isGroupedCheckable(fragment) || Form.isMultipleSelect(fragment))
+      ) {
+        promises.push(
+          Form.applyFragmentValue(
+            fragment,
+            value as string | number | boolean | null,
+            false,
+            origin,
+          ),
+        );
+      }
+      if (fragment.getAttribute(`${Env.prefix}form-list`)) {
+        return;
+      }
+      const objectName = fragment.getAttribute(`${Env.prefix}form-object`);
+      const childScope = objectName
+        ? (Form.asPlainRecord(scope[String(objectName)]) ?? {})
+        : scope;
+      fragment
+        .getChildElementFragments()
+        .forEach(item => visit(item, childScope));
+    };
+    visit(form, values);
+    return Promise.all(promises).then(() => undefined);
+  }
+
+  /**
    * フォーム内にある入力エレメントに値をイベントなしで設定します。
    * フォーム bindingData からの内部同期に利用します。
    *
@@ -3609,9 +3672,25 @@ export default class Form {
         ? (addMsgFn.call(activeHaori, target, message, level) as Promise<void>)
         : (activeHaori.addErrorMessage(target, message) as Promise<void>);
 
-    const fieldTargets = Form.keepFirstRadio(
-      Form.findFragmentsByKey(fragment, key),
-    ).map(targetFragment => targetFragment.getTarget() as HTMLElement);
+    const roots = [fragment.getTarget() as HTMLElement, ...scopeRoots];
+    const matched = Form.findFragmentsByKey(fragment, key);
+    // `data-form-list` のチェックボックスだけに当たったら、1 か所に出す。完全に一致
+    // する `data-message-key` の宣言があればそちらへ、無ければ最初のチェック
+    // ボックスへ（仕様「`data-message-key` / `data-message-key-prefix`」の「振り分けの
+    // 優先」）。行の数だけ同じ文が並ばないようにするため。何にも当たらない場合も
+    // この判定は真になるが、完全一致の宣言を先に探す順は下の段と同じなので結果は
+    // 変わらない。
+    const listCheckboxes = matched.every(Form.isListCheckbox);
+    const exact = listCheckboxes
+      ? Form.findExactMessageKeyTargets(roots, key)
+      : [];
+    const fieldTargets =
+      exact.length > 0
+        ? exact
+        : (listCheckboxes
+            ? matched.slice(0, 1)
+            : Form.keepFirstRadio(matched)
+          ).map(targetFragment => targetFragment.getTarget() as HTMLElement);
     // 当たる入力欄が無ければ、入力欄でない要素の宣言で受け取る（仕様
     // 「`data-message-key` / `data-message-key-prefix`」の「振り分けの優先」）。
     // 宣言は、起点に加えて範囲の要素からも探す（仕様
@@ -3619,10 +3698,7 @@ export default class Form {
     const targets =
       fieldTargets.length > 0
         ? fieldTargets
-        : Form.findMessageKeyTargets(
-            [fragment.getTarget() as HTMLElement, ...scopeRoots],
-            key,
-          );
+        : Form.findMessageKeyTargets(roots, key);
     targets.forEach(target => {
       promises.push(doAdd(target));
     });
@@ -3630,6 +3706,41 @@ export default class Form {
       promises.push(doAdd(fragment.getTarget() as HTMLElement));
     }
     return Promise.all(promises).then(() => undefined);
+  }
+
+  /**
+   * `data-message-key` がキーと完全に一致する宣言をすべて返します。
+   *
+   * @param roots 探す範囲の根の要素（それぞれの子孫を探す）
+   * @param key エラーのキー
+   * @returns 宣言をした要素の配列。無ければ空の配列
+   */
+  private static findExactMessageKeyTargets(
+    roots: HTMLElement[],
+    key: string,
+  ): HTMLElement[] {
+    return Form.queryMessageKeyDeclarations(roots, '[data-message-key]').filter(
+      element => element.getAttribute('data-message-key') === key,
+    );
+  }
+
+  /**
+   * `data-form-list` を付けたチェックボックス（同じ name で配列を集める群）かを
+   * 判定します。
+   *
+   * エラーを 1 か所に出す対象です（仕様「`data-message-key` /
+   * `data-message-key-prefix`」の「振り分けの優先」）。
+   *
+   * @param fragment 判定するフラグメント
+   * @returns 対象の場合 true
+   */
+  private static isListCheckbox(fragment: ElementFragment): boolean {
+    const target = fragment.getTarget();
+    return (
+      target instanceof HTMLInputElement &&
+      target.type === 'checkbox' &&
+      fragment.hasAttribute(`${Env.prefix}form-list`)
+    );
   }
 
   /**
@@ -3648,10 +3759,7 @@ export default class Form {
     roots: HTMLElement[],
     key: string,
   ): HTMLElement[] {
-    const exact = Form.queryMessageKeyDeclarations(
-      roots,
-      '[data-message-key]',
-    ).filter(element => element.getAttribute('data-message-key') === key);
+    const exact = Form.findExactMessageKeyTargets(roots, key);
     if (exact.length > 0) {
       return exact;
     }

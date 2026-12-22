@@ -1,6 +1,6 @@
 # Haori.js 技術仕様書
 
-バージョン: 0.76.1
+バージョン: 0.77.0
 最終更新: 2026-12-22
 
 ## 目次
@@ -1322,7 +1322,7 @@ async handleError(response: Response): Promise<void> {
 
 サーバが `{ "errors": { "code": "メッセージ", "email": ["...", "..."] } }`（または `message` / `messages` を除くトップレベルの `key: 値`）形式で 4xx を返すと、`key` は `Form.addErrorMessage(baseFragment, key, message)` 経由で**対応する `name` のフィールドへ自動的に振り分け**られます（`name`・`data-form-object`・`data-form-list` のドット区切りキーで解決）。haori-bootstrap を併用している場合は、対象フィールド直後（checkbox/radio は `.form-check` 末尾）に `invalid-feedback` 要素を自動生成し、`is-invalid` クラスを付与します。したがって**入力欄の側に対応付けの属性を書く必要はありません**。当たる入力欄が無い `key`（入力欄にしていない一覧の行など）は、[`data-message-key` / `data-message-key-prefix`](#data-message-key--data-message-key-prefix) を宣言した要素で受け取れます。どれにも当たらない `key` はフォーム全体のエラーとして表示します。`key` を持たないエントリ（`message` / `messages`）はフォーム全体のエラーとして表示されます。
 
-**ラジオボタンへは、1 件のエラーを 1 回だけ渡します。** `key` に一致した要素のうち、ラジオボタンは最初の 1 つにだけメッセージを渡します。同じキーで収集するラジオボタンは 1 つの値を表すため、ラジオの数だけ渡すと同じ文がラジオの数だけ並びます（haori-bootstrap はグループの共通の祖先に置き場を 1 つ作るため、1 つの枠に同じ文が重なります）。haori 単体では、最初のラジオの親要素に付きます。チェックボックスと、ほかの入力欄への振り分けは変わりません。同じ `key` に複数の文（配列）を返した場合は改行でつないだ 1 件になり（上の擬似コード）、最初のラジオへ 1 回だけ渡します。
+**ラジオボタンへは、1 件のエラーを 1 回だけ渡します。** `key` に一致した要素のうち、ラジオボタンは最初の 1 つにだけメッセージを渡します。同じキーで収集するラジオボタンは 1 つの値を表すため、ラジオの数だけ渡すと同じ文がラジオの数だけ並びます（haori-bootstrap はグループの共通の祖先に置き場を 1 つ作るため、1 つの枠に同じ文が重なります）。haori 単体では、最初のラジオの親要素に付きます。**`data-form-list` を付けたチェックボックス（同じ `name` で配列を集める群）も、1 件のエラーを 1 回だけ渡します（0.77.0 以降）。** `key` と完全に一致する [`data-message-key`](#data-message-key--data-message-key-prefix) の宣言があればその要素へ、無ければ最初のチェックボックスへ渡します。行の数だけ同じ文が並ばないようにするためです。`data-form-list` を付けないチェックボックスと、ほかの入力欄への振り分けは変わりません。同じ `key` に複数の文（配列）を返した場合は改行でつないだ 1 件になり（上の擬似コード）、最初のラジオへ 1 回だけ渡します。
 
 トップレベルが配列の `[{ "key": "code", "message": "..." }]` 形式（一部のサーバ実装が返す例外ハンドラ／バリデーションメッセージ等）にも対応します。各要素を `errors` と同等に扱い、`key` を持つ要素は対応するフィールドへ振り分け、`key` を持たない（または空の）要素はフォーム全体エラーとします。同一 `key` が複数あれば改行で連結します。`key` は `name`・`data-form-object`・`data-form-list` のドット区切りキーで解決し、当たる入力欄が無ければ `data-message-key` / `data-message-key-prefix` の宣言で解決します。
 
@@ -1548,6 +1548,23 @@ async handleError(response: Response): Promise<void> {
     | `<option>` を持つ select | 配下の `<option>` の `selected="{{式}}"` または `data-attr-selected` |
 
   - checkbox / radio では `value` を見ません。これらの `value` は**送信値**であってチェック状態ではないため、`value` で判定すると「送信値をテンプレート式で決めているだけのチェックボックス」が空化の対象から外れ、前の行のチェック状態が残ります。
+
+**行の中のチェックボックス・ラジオボタンと複数選択の `<select>` も、新しく描いた行へ値を入れます（0.77.0 以降）。** 行と選択の配列を 1 回の更新で `<form>` へ入れると（`{"rows":[…],"selectedIds":["1","3"]}` など）、入力欄への書き戻しは行を描く前に走るため、その更新で描いた行のチェックボックスには選択が入りません。そのままでは、バインドデータは選択済み、画面と送る値は未選択になります。そこで、行を描いた後に、これらの入力要素へもう一度フォームのバインドデータの値を入れます。
+
+```html
+<form data-bind='{"rows":null,"selectedIds":[]}'>
+  <div data-each="rows || []" data-each-key="id" data-each-arg="row">
+    <label><input type="checkbox" name="selectedIds" data-form-list value="{{row.id}}">{{row.id}}</label>
+  </div>
+</form>
+```
+
+- 対象は、同じ `name` のチェックボックス（`value="true"` / `value="false"` の単独のものを除く）とラジオボタン、複数選択の `<select>` です。どれも、選択を決める値が行の数に依らないため、描いた後に入れ直しても他の行の値をずらしません。テキストの入力欄など、それ以外の入力要素は入れ直しません。
+- バインド先が `<form>` 自身の更新（`Core.setBindingData()`、`data-{event}-bind` など）で働きます。
+- 更新の前からあった入力要素へは、行を描く前の書き戻しと同じ値をもう一度入れます。値は変わりません。行を足すだけの更新では、前からあった行で選んだ値（`change` で収集した値）が残ります。
+- フォームのバインドデータに無いキーの入力要素には触りません（フォーム全体への逆方向同期と同じく、未指定のキーは既存値を維持します）。
+- 入れてよいかは、ほかの書き戻しと同じく通し番号で決めます（[反映待ちの間に起きた変化](#反映待ちの間に起きた変化)）。更新を起こした操作より後に利用者が変えた入力要素は、古い値で巻き戻しません。
+- `data-form-object` の配下では、そのオブジェクトの中のキーで値を引きます。`data-form-list` を付けた行のコンテナ（`data-each` と同じ要素）の中の入力要素は、上の行単位の反映が担うため対象外です。`data-form-detach` を付けた要素とその配下も対象外です。
 
 ##### 送信後に行われた編集の保護
 
@@ -3512,6 +3529,7 @@ data-store-type="session|local"  <!-- ストレージ種別。既定は session 
 **振り分けの優先は次のとおりです。** 先の段で 1 つでも当たれば、後の段は使いません。
 
 1. `name`・`data-form-object`・`data-form-list` で当たる入力欄（これまでどおり）
+   - ただし、当たる入力欄が `data-form-list` を付けたチェックボックスだけのときは、2 の `data-message-key` が完全に一致する要素があればそちらを使います（0.77.0 以降）。無ければ、最初のチェックボックスにだけ出します。チェックボックスの数（行の数）だけ同じ文が並ばないようにするためです。チェックボックスが 1 つだけでも同じです。
 2. `data-message-key` が完全に一致する要素（すべて）
 3. `data-message-key-prefix` が一致する要素のうち、値が**最も長い**もの（同じ長さならすべて）
 4. どれにも当たらなければ、フォーム全体
@@ -6016,7 +6034,7 @@ document.addEventListener('haori:ready', (event) => {
 
 **detail**:
 ```typescript
-{ version: string }  // ライブラリのバージョン（例: '0.76.1'）
+{ version: string }  // ライブラリのバージョン（例: '0.77.0'）
 ```
 
 > **補足**: `data-each` の描画完了を検知したい場合は、専用の完了マーカー
@@ -6429,7 +6447,7 @@ Haori.enhancers.register('choices', {init, refresh, destroy})
 
 ```javascript
 Haori.Core.dumpScope(element)
-Haori.version // '0.76.1'
+Haori.version // '0.77.0'
 ```
 
 `Haori.Haori` と `Haori.default` はグローバル自身への自己参照です
