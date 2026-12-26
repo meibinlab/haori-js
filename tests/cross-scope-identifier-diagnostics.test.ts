@@ -271,4 +271,39 @@ describe('別スコープで供給されているキーの診断', () => {
       expect(messages[0]).toContain(freeExpression);
     });
   });
+
+  // 仕様「未解決参照の診断」の「オブジェクトのキーとしてだけ現れる名前は報告しません」。
+  it.each([
+    '({...keyResponse, keyOnlyName: false})',
+    '({keyOnlyName: false})',
+    '({outer: {keyOnlyName: 1}})',
+    '({first: 1, keyOnlyName: 2})',
+    '({keyOnlyName: keyResponse.keyOnlyName ?? 1})',
+    '({keyOnlyName: keyResponse?.keyOnlyName ?? 1})',
+    '[1].map(x => ({keyOnlyName: x}))',
+  ])('オブジェクトのキーとしてだけ現れる名前は警告しない: %s', async text => {
+    Expression.evaluateDetailed('keyOnlyName', {keyOnlyName: true});
+    Expression.evaluateDetailed(text, {keyResponse: {hash: 'x'}});
+    await Queue.waitForIdle();
+
+    expect(crossScopeWarnings(warn)).toEqual([]);
+  });
+
+  // 同節の「値の側や省略記法（`({a})`）で参照していれば報告します」。
+  it.each([
+    '({keyAndValue: keyAndValue ?? 1})',
+    '({other: keyAndValue ?? 1})',
+    '({keyAndValue}.keyAndValue ?? 1)',
+    'false ? keyAndValue : 1',
+    '({other: true ? keyAndValue ?? 1 : 2})',
+    '({other: true ? (keyAndValue ?? 1) : 2, keyAndValue: 3})',
+  ])('値の側で参照していれば警告する: %s', async text => {
+    Expression.evaluateDetailed('keyAndValue', {keyAndValue: true});
+    Expression.evaluateDetailed(text, {});
+    await Queue.waitForIdle();
+
+    const messages = crossScopeWarnings(warn);
+    expect(messages.length).toBe(1);
+    expect(messages[0]).toContain('provided in another scope: keyAndValue.');
+  });
 });

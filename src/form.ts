@@ -2552,6 +2552,40 @@ export default class Form {
   }
 
   /**
+   * `data-import` で取り込んだ断片の入力欄へ、囲む `<form>` の今の値を入れます。
+   *
+   * `restoreInitialValues()` はフォームごとに 1 回だけなので、その後に届いた断片の
+   * 入力欄には値が入りません。空のまま残すと、次の `change` で空の値を収集し、
+   * バインドデータと `data-store` の保存値まで消えます（仕様「`data-import`」の
+   * 「取り込んだ断片の入力欄には、フォームの今の値を入れます」）。
+   *
+   * 断片の外の入力欄には触りません。
+   *
+   * @param host 取り込み先のフラグメント
+   * @param origin 値の由来。断片を置いた時点の通番を渡し、それより後の編集を守る
+   * @returns 反映完了の Promise
+   */
+  public static syncImportedValues(
+    host: ElementFragment,
+    origin: ValueChangeOrigin,
+  ): Promise<void> {
+    const form = Fragment.get(host.getTarget().closest('form'));
+    if (!(form instanceof ElementFragment)) {
+      return Promise.resolve();
+    }
+    return Form.setPartValues(
+      form,
+      Form.resolveSyncValues(form, form.getRawBindingData() ?? {}),
+      false,
+      false,
+      false,
+      new Map(),
+      origin,
+      host,
+    );
+  }
+
+  /**
    * 初期 `data-bind` の値を配下の入力欄へ反映します。
    *
    * `Core.setBindingData()` 経由の逆方向同期は `data-bind` 属性を**更新した**ときに
@@ -2894,6 +2928,7 @@ export default class Form {
    * @param listCursors 同名リストの出現位置。同じ `values` を共有する範囲で
    *     収集キーごとに何件目かを数え、配列の対応する要素を配るために使う
    * @param origin 値の由来（通番と種別）。渡すと入力欄ごとに適用可否を判定します
+   * @param within 渡すと、この要素の中の入力欄にだけ書く（出現位置は外の入力欄も数える）
    * @returns Promise（DOMの更新が完了したら解決される）
    */
   private static setPartValues(
@@ -2904,8 +2939,27 @@ export default class Form {
     clearMissing: boolean = false,
     listCursors: Map<string, number> = new Map(),
     origin: ValueChangeOrigin | null = null,
+    within: ElementFragment | null = null,
   ): Promise<void> {
     const promises: Promise<void>[] = [];
+    /** この入力欄へ値を書きます。`within` の外の入力欄には書きません。 */
+    const apply = (
+      value:
+        | string
+        | number
+        | boolean
+        | null
+        | Array<string | number | boolean | null>,
+    ): void => {
+      if (
+        within === null ||
+        within.getTarget().contains(fragment.getTarget())
+      ) {
+        promises.push(
+          Form.applyFragmentValue(fragment, value, emitEvents, origin),
+        );
+      }
+    };
     // 仕様「`data-form-detach`」の「バインディングから除外します」は書き戻しにも
     // 及ぶ（値の供給を受けない）。コンテナへ付けた場合は「その配下すべてが収集と
     // 書き戻しの対象から外れます」ので、子への再帰も行わない。判定は
@@ -2966,9 +3020,7 @@ export default class Form {
       // 双方向バインディングでファイル名が書き戻される正常系で警告が出るのを防ぐ。
       if (Form.isFileInput(fragment)) {
         if (value === null || value === '') {
-          promises.push(
-            Form.applyFragmentValue(fragment, null, emitEvents, origin),
-          );
+          apply(null);
         }
         return Promise.all(promises).then(() => undefined);
       }
@@ -2988,60 +3040,28 @@ export default class Form {
         const key = String(name);
         const cursor = listCursors.get(key) ?? 0;
         listCursors.set(key, cursor + 1);
-        promises.push(
-          Form.applyFragmentValue(
-            fragment,
-            value[cursor] ?? null,
-            emitEvents,
-            origin,
-          ),
-        );
+        apply(value[cursor] ?? null);
       } else if (typeof value === 'undefined') {
         // 未指定のキーは既存の入力値を維持する。
       } else if (Array.isArray(value) && Form.isGroupedCheckable(fragment)) {
         // チェックボックスグループ: 配列に自身の値が含まれるかでチェック状態を決める
-        promises.push(
-          Form.applyFragmentValue(
-            fragment,
-            value as Array<string | number | boolean | null>,
-            emitEvents,
-            origin,
-          ),
-        );
+        apply(value as Array<string | number | boolean | null>);
       } else if (Array.isArray(value) && Form.isMultipleSelect(fragment)) {
         // 複数選択 select: 配列をそのまま選択状態へ反映する
-        promises.push(
-          Form.applyFragmentValue(
-            fragment,
-            value as Array<string | number | boolean | null>,
-            emitEvents,
-            origin,
-          ),
-        );
+        apply(value as Array<string | number | boolean | null>);
       } else if (
         typeof value === 'string' ||
         typeof value === 'number' ||
         typeof value === 'boolean' ||
         value === null
       ) {
-        promises.push(
-          Form.applyFragmentValue(fragment, value, emitEvents, origin),
-        );
+        apply(value);
       } else if (Array.isArray(value) && fragment.collectsLines()) {
         // `data-value-type="lines"` の textarea: 配列を行として書く（仕様
         // 「`data-value-type`」）。文字列にするとカンマでつながる。
-        promises.push(
-          Form.applyFragmentValue(
-            fragment,
-            value as Array<string | number | boolean | null>,
-            emitEvents,
-            origin,
-          ),
-        );
+        apply(value as Array<string | number | boolean | null>);
       } else {
-        promises.push(
-          Form.applyFragmentValue(fragment, String(value), emitEvents, origin),
-        );
+        apply(String(value));
       }
     } else if (objectName) {
       const rawChildValues = values[String(objectName)];
@@ -3065,6 +3085,7 @@ export default class Form {
             clearMissing,
             childCursors,
             origin,
+            within,
           ),
         );
       }
@@ -3079,7 +3100,10 @@ export default class Form {
       const eachKey = fragment.getAttribute(`${Env.prefix}each-key`);
       // 取得元と収集先が別の配列のときは、リストキーで収集先の要素を引けない。
       // 引こうとすると全行が「対応する要素なし」になり、行の値が届かなくなる。
-      const paired = Form.isCollectedListFromEachSource(fragment)
+      const collectedFromEach = Form.isCollectedListFromEachSource(fragment);
+      const rowsOwnedByEach =
+        collectedFromEach && fragment.hasAttribute(`${Env.prefix}each`);
+      const paired = collectedFromEach
         ? Form.pairRowsWithItems(
             children,
             childList,
@@ -3096,16 +3120,24 @@ export default class Form {
           : childList.length > i
             ? childList[i]
             : null;
+        // 断片の入力欄だけへ入れるときは、後から行単位の反映が走らない。
+        // ここで行単位の反映と同じ規則（要素データに無いキーは空にし、評価の
+        // 解決した宣言バインドは上書きしない）を使う。
+        const record = Form.asPlainRecord(item);
+        const clearRow =
+          clearMissing ||
+          (within !== null && rowsOwnedByEach && record !== null);
         promises.push(
           // 行ごとに values が切り替わるので出現位置も行単位で数える。
           Form.setPartValues(
             child,
-            (Form.asPlainRecord(item) ?? {}) as Record<string, unknown>,
+            record ?? {},
             force,
             emitEvents,
-            clearMissing,
+            clearRow,
             new Map(),
             origin,
+            within,
           ),
         );
       }
@@ -3120,6 +3152,7 @@ export default class Form {
             clearMissing,
             listCursors,
             origin,
+            within,
           ),
         );
       }

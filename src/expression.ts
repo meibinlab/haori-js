@@ -419,6 +419,12 @@ export default class Expression {
     ReadonlySet<string>
   >();
 
+  /** 式ごとの「オブジェクトのキーとしてだけ現れる名前」のキャッシュ */
+  private static readonly OBJECT_KEY_ONLY_CACHE = new Map<
+    string,
+    ReadonlySet<string>
+  >();
+
   /** 式 → 暗黙のオプショナルチェーン変換後の式のキャッシュ */
   private static readonly OPTIONAL_CHAIN_CACHE = new Map<string, string>();
 
@@ -796,6 +802,48 @@ export default class Expression {
     }
     this.BOUND_IDENTIFIER_CACHE.set(expression, bound);
     return bound;
+  }
+
+  /**
+   * オブジェクトのキーとしてだけ現れる名前を返します。
+   *
+   * `({...response, confirmed: false})` の `confirmed` はキー名で、バインドの参照では
+   * ありません。「別のスコープでは供給されているキー」の診断から外すために使います。
+   * 値の側や省略記法（`({a})`）でも現れる名前は、参照しているため含めません。
+   *
+   * キーは「直前が `{` か `,`、直後が `:`」の識別子です。三項演算子の `:` の直前の
+   * 識別子は、直前が `?` や演算子などになるため当たりません。
+   *
+   * @param expression 評価対象の式
+   * @returns キーとしてだけ現れる名前の集合（無ければ空集合）
+   */
+  private static extractObjectKeyOnlyNames(
+    expression: string,
+  ): ReadonlySet<string> {
+    const cached = this.OBJECT_KEY_ONLY_CACHE.get(expression);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const keys = new Set<string>();
+    const references = new Set<string>();
+    const tokens = this.tokenizeExpression(expression) ?? [];
+    tokens.forEach((token, index) => {
+      const previous = tokens[index - 1]?.value;
+      if (
+        token.type !== 'identifier' ||
+        previous === '.' ||
+        previous === '?.'
+      ) {
+        return;
+      }
+      const isKey =
+        (previous === '{' || previous === ',') &&
+        tokens[index + 1]?.value === ':';
+      (isKey ? keys : references).add(token.value);
+    });
+    references.forEach(name => keys.delete(name));
+    this.OBJECT_KEY_ONLY_CACHE.set(expression, keys);
+    return keys;
   }
 
   /**
@@ -1513,11 +1561,12 @@ export default class Expression {
       // 解決されるべき名前ではないため、同じ名前を `data-each-arg` に使う兄弟要素が
       // あるだけで誤った警告になる。遮蔽（グローバルへの解決の遮断）は名前だけでは
       // 束縛の範囲を判断できないため、上の一覧のまま行う。
+      // オブジェクトのキーとしてだけ現れる名前（`({a: 1})` の `a`）も参照ではない。
       const bound = this.extractBoundIdentifiers(expression);
-      scopeMissingNames =
-        bound.size === 0
-          ? unknownIdentifiers
-          : unknownIdentifiers.filter(name => !bound.has(name));
+      const keyOnly = this.extractObjectKeyOnlyNames(expression);
+      scopeMissingNames = unknownIdentifiers.filter(
+        name => !bound.has(name) && !keyOnly.has(name),
+      );
     }
     const detail = this.evaluateWithShadowing(
       expression,

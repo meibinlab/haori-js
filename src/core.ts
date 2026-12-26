@@ -880,8 +880,12 @@ export default class Core {
     })
       .then(html => {
         const bytes = new TextEncoder().encode(html).length;
+        let sequence = 0;
         return Queue.enqueue(() => {
           target.innerHTML = html;
+          // 断片の入力欄へ値を入れるまでの間に利用者が入力した欄を守るため、
+          // 置いた時点の通番を控える。
+          sequence = ElementFragment.nextSequence();
         }).then(() => {
           target.removeAttribute(`${Env.prefix}importing`);
           HaoriEvent.importEnd(target, resolvedUrl, bytes, startedAt);
@@ -889,15 +893,32 @@ export default class Core {
           // 走査する。初期化の前後で分けず、常にこの経路で評価する。繋いだ子は
           // `addNode` 側で除外する。
           Core.adoptImportedChildren(fragment);
-          const childPromises: Promise<void>[] = [];
+          const elements: HTMLElement[] = [];
+          const texts: TextFragment[] = [];
           fragment.getChildren().forEach(child => {
             if (child instanceof ElementFragment) {
-              childPromises.push(Core.scan(child.getTarget()));
+              elements.push(child.getTarget());
             } else if (child instanceof TextFragment) {
-              childPromises.push(Core.evaluateText(child));
+              texts.push(child);
             }
           });
-          return Promise.all(childPromises).then(() => undefined);
+          // 断片の中のフォームを収集する取得が、値の入る前に走らないよう、待ち合わせへ
+          // 登録する（`executeManagedFetch()`）。
+          const restored = Promise.all([
+            ...elements.map(element => Core.scanElement(element, false)),
+            ...texts.map(text => Core.evaluateText(text)),
+          ])
+            .then(() =>
+              Form.syncImportedValues(fragment, {sequence, kind: 'supply'}),
+            )
+            .finally(() => {
+              Core.initialValueRestores.delete(restored);
+            });
+          Core.initialValueRestores.add(restored);
+          // 外部ライブラリ連携は、値の反映が済んだ状態で適用する。
+          return restored.then(() => {
+            elements.forEach(element => Enhance.applySubtree(element));
+          });
         });
       })
       .catch(error => {
@@ -962,7 +983,7 @@ export default class Core {
    * 指定された要素と、その子要素をスキャンします。
    *
    * `applyEnhancers` が false のときは、走査の最後に外部ライブラリ連携を適用しません。
-   * `data-if` の分岐の子を走査するときに使います。適用は、分岐の外の初期値の反映
+   * `data-if` の分岐の子と、`data-import` で取り込んだ断片を走査するときに使います。適用は、分岐の外の初期値の反映
    * （外側の走査の最後）や、揃った選択肢への値の載せ直しの後に行います（課題 55）。
    *
    * @param element スキャン対象の要素
