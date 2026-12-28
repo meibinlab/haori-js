@@ -1191,9 +1191,10 @@ export class ElementFragment extends Fragment {
   /**
    * 自分の属性を反映している最中で、子の走査がまだ始まっていないかどうか。
    *
-   * 描画の再評価は、これが立った要素の子へ降りません。子は、この後に始まる自分の
-   * 走査で、その時点の値を使って評価します（仕様「`data-fetch`」の「応答を
-   * バインドした後の描画の再評価も同じです」）。
+   * これが立った要素の配下は、まだ走査していない。描画の再評価がその配下を
+   * 評価しても、未解決参照の警告は出さず、配下の走査での評価に任せる（仕様
+   * 「`data-fetch`」の「ただし、まだ走査していない子孫の評価では、未解決参照の
+   * 警告を出しません」）。
    */
   private childInitializationPending = false;
 
@@ -2192,6 +2193,24 @@ export class ElementFragment extends Fragment {
    */
   public setChildInitializationPending(pending: boolean): void {
     this.childInitializationPending = pending;
+  }
+
+  /**
+   * まだ走査していない配下にいるかどうかを返します。
+   *
+   * @returns 祖先のどれかが子の走査を待っていれば true
+   */
+  private isInUnscannedSubtree(): boolean {
+    for (
+      let ancestor = this.getParent();
+      ancestor;
+      ancestor = ancestor.getParent()
+    ) {
+      if (ancestor.isChildInitializationPending()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -3933,10 +3952,13 @@ export class ElementFragment extends Fragment {
     if (
       shouldRemoveTarget &&
       detail.hasUnresolvedReference &&
-      !procedureEvaluated
+      !procedureEvaluated &&
+      !this.isInUnscannedSubtree()
     ) {
       // 未解決参照が原因で反映を見送った場合だけ報告する（評価結果が素直に
       // null / false になった場合は宣言どおりの動作なので報告しない）。
+      // まだ走査していない配下では、自分の `data-bind` を取り込む前に評価して
+      // いることがあるため報告せず、配下の走査での評価で報告する。
       ElementFragment.warnUnresolvedAttribute(
         rawName,
         targetName,
