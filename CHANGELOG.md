@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## [0.77.2] - 2026-12-28
+
+**`<form>` に `name="nodeType"` の欄があると画面が描かれない不具合など、3 件を直しました。** CSP モードと従来の方式の両方で同じです。
+
+### Fixed
+
+- **`<form>` の中に `name="nodeType"` の入力欄があると、走査が止まり、画面全体が描かれませんでした**（仕様「`name`」）。
+  - ブラウザは `<form>` の中の名前付きの欄を、同じ名前のプロパティとして `<form>` に持たせます。そのため `form.nodeType` が欄を返し、Haori は `<form>` を要素と認識できませんでした。「Unsupported node type」の警告と例外が出ていました。
+  - 今は、ノードの種類を欄に隠されない方法で読みます。欄の値は `nodeType` のキーで収集されます。
+  - DOM のメソッドの名前（`childNodes`・`getAttribute`・`hasAttribute`・`removeAttribute`・`getAttributeNames`・`querySelector`・`getRootNode`）は、今も `<form>` の中の欄に使えません。仕様に制約として書きました。
+- **`data-if` と `data-attr-disabled` を同じ要素に書くと、非表示から表示へ戻したときに `disabled` が外れていました**（仕様「`data-if-false` 分岐とフォーム送信」）。
+  - 例: `<button data-if="show" data-attr-disabled="{{dis ? 'disabled' : null}}">` で、`show` と `dis` を同時に偽から真へ変えると、ボタンが押せる状態になっていました。`data-if` を外側の要素に書いた場合は起きません。
+  - `data-if` を書いた要素自身の属性は、`data-if` の判定より先に評価されます。そのため、非表示のあいだにエンジンが付けた `disabled` を外す処理が、宣言の `disabled` まで外していました。今は、宣言が `disabled` を評価した時点で、その `disabled` を宣言のものとして扱います。
+- **開発モードで、`data-fetch` を置いた要素の子孫に、未解決参照の警告が出ていました**（仕様「`data-fetch`」の「未解決参照と再評価」）。
+  - 例: `data-fetch` の中の `<section data-bind='{"receipt":null}'>` に書いた `data-attr-title="{{receipt ? 'done' : 'input'}}"` に、「Attribute "title" was not applied」が出ていました。最後の属性の値は正しく、警告だけの誤りです。
+  - 取得の応答は子孫を走査する前に届きます。応答による再評価が、まだ走査していない子孫まで降りて、子孫の `data-bind` を取り込む前に評価していました。今は、親の走査がまだ届いていない子孫へは降りず、その子孫は自分の走査で評価します。
+
 ## [0.77.1] - 2026-12-26
 
 **`data-import` で後から届いた入力欄が空のまま残り、保存した値まで消えることがある不具合を直しました。** CSP モードと従来の方式の両方で同じです。

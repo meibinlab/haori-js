@@ -1076,7 +1076,9 @@ export default class Core {
     if (stopAtEach && fragment.isFreshInitializationSkippable()) {
       return Promise.resolve();
     }
+    fragment.setChildInitializationPending(true);
     return Core.initializeElementAttributes(fragment).then(() => {
+      fragment.setChildInitializationPending(false);
       if (Core.shouldSkipChildInitialization(fragment)) {
         Core.refreshDerivedSubtreeSignature(fragment);
         return undefined;
@@ -2379,7 +2381,15 @@ export default class Core {
     fragment: ElementFragment,
     skipFragments: ReadonlySet<Fragment> = new Set(),
   ): Promise<void> {
-    if (skipFragments.has(fragment)) {
+    if (
+      skipFragments.has(fragment) ||
+      fragment.getParent()?.isChildInitializationPending()
+    ) {
+      // 親の走査がまだ子へ届いていない要素とその配下は、その要素の走査で評価する。
+      // 祖先の `data-fetch` の応答は子孫を走査する前に届くため、ここで評価すると、
+      // 子孫の `data-bind` を取り込む前の値で評価し、子孫が自分で宣言したキーを
+      // 未解決参照として警告してしまう（仕様「`data-fetch`」の「応答をバインドした
+      // 後の描画の再評価も同じです」）。
       return Promise.resolve();
     }
     let chain = Core.reevaluateInterpolatedAttributes(fragment);

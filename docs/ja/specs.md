@@ -1,6 +1,6 @@
 # Haori.js 技術仕様書
 
-バージョン: 0.77.1
+バージョン: 0.77.2
 最終更新: 2026-12-22
 
 ## 目次
@@ -1442,6 +1442,7 @@ async handleError(response: Response): Promise<void> {
 - `data-if` が `true` に切り替わって表示されれば、その分岐の入力は通常どおり収集対象になります。
 - **バリデーションも同じ基準で除外されます。** 非表示のあいだ、配下のフォームコントロールにはエンジンが `disabled` を付与するため、`required` などの制約検証の対象から外れます（`data-{event}-validate`・`form.checkValidity()`・ネイティブ送信のいずれも通ります）。除外しないと、非表示分岐の `required` が常に送信をブロックし、`reportValidity()` は `display: none` の要素へフォーカスできないため画面には何も表示されません。
   - 付与した `disabled` にはエンジン管理の印（`data-haori-if-disabled`）が付き、表示へ戻すときに**印がある要素だけ**が復帰します。利用者が指定した `disabled`（`data-attr-disabled` の評価結果を含む）は表示後も維持されます。
+  - `data-if` と `data-attr-disabled`（または `disabled="{{式}}"`）を同じ要素に書いた場合も同じです。この要素自身の属性は非表示のあいだも評価されるため、宣言が `disabled` を評価した時点で、エンジンが付けた `disabled` を宣言のものとして扱い、印を外します。表示へ戻すときの宣言が真なら `disabled` が残り、偽・`null` なら外れます。
   - 入れ子の `data-if` が偽の分岐へは踏み込みません。外側が表示に戻っても、内側が偽のままなら内側の入力は検証対象外です。
   - 非表示分岐の内側で `data-attr-required` / `data-attr-disabled` を使って制約を解除する必要はありません（そもそも非表示のあいだ配下は再評価されないため、この方法では解除できません）。
 - 同名入力の DOM 上の共存自体（セレクタの strict mode 違反など）は解消されません。DOM に1要素だけ存在させたい場合は、入力を1つに統一し `type` / `step` / `max` 等を `{{}}` 式で切り替えてください。
@@ -2870,6 +2871,7 @@ URL に埋め込んだ `{{ }}` の値は URL エンコードしません。利�
 - 文字列埋め込みでは、`data-fetch`、`data-fetch-method`、`data-fetch-content-type`、`data-fetch-data` の評価に未解決参照が 1 つでも含まれる場合、その評価サイクルでは `data-fetch` は無効扱いとなり実行しません。
 - bind 更新後は `data-fetch` を専用ルートで再評価します。
 - 再評価の対象は、走査（初期化）を済ませた要素だけです。まだ走査していない要素は、その要素の走査で実行します。祖先の `data-fetch` の応答は子孫を走査する前に届くため、対象に含めると、子孫の [`data-url-param`](#data-url-param) や `data-bind` が反映される前の条件で 1 回余分に取得します。自分の取得の応答を待っている要素は、走査を済ませた要素として扱います（待つあいだに祖先の値が変われば、変わった条件で取り直します）。
+- 応答をバインドした後の描画の再評価も同じです。まだ走査を始めていない子孫には降りず、その子孫は自分の走査で、応答を反映した値を使って評価します。降りると、子孫の `data-bind` を取り込む前に評価するため、子孫が自分で宣言したキーが見つからず、開発モードで「反映を見送った」警告が出てしまいます（[`data-attr-*`](#data-attr-)）。
 - `data-if` の非表示分岐の配下は再評価しません。表示へ戻った時点で再評価し、非表示のあいだに条件が変わっていれば取得します（[data-if の動作](#data-if-の動作)）。`data-if` を宣言した要素自身の `data-fetch` は、非表示のあいだも再評価します。
 - 再実行判定は、評価後の URL、HTTP メソッド、ヘッダー、body から組み立てた実行シグネチャで行います。
 - 実行シグネチャが前回と同じ場合は再実行しません。前回には、[`data-{event}-refetch`](#data-event-refetch) で取り直した実行シグネチャを含みます。
@@ -3321,6 +3323,9 @@ data-store-type="session|local"  <!-- ストレージ種別。既定は session 
 ```html
 <input name="username">
 ```
+
+- `<form>` の中の欄にも、`nodeType`・`id`・`action`・`elements` のように `<form>` のプロパティと同じ名前を付けられます。画面は描かれ、値は名前どおりのキーで収集されます。
+- ただし、DOM のメソッドの名前（`childNodes`・`getAttribute`・`hasAttribute`・`removeAttribute`・`getAttributeNames`・`querySelector`・`getRootNode`）は `<form>` の中の欄に使えません。ブラウザは `<form>` の中の名前付きの欄を、同じ名前のプロパティとして `<form>` に持たせます。そのため、これらの名前の欄があると `<form>` のメソッドが欄に隠れ、画面が描かれなくなります。ブラウザ自身の `form.submit()` が、`name="submit"` の欄があると使えなくなるのと同じ制約です。
 
 #### `data-form-object`
 
@@ -6048,7 +6053,7 @@ document.addEventListener('haori:ready', (event) => {
 
 **detail**:
 ```typescript
-{ version: string }  // ライブラリのバージョン（例: '0.77.1'）
+{ version: string }  // ライブラリのバージョン（例: '0.77.2'）
 ```
 
 > **補足**: `data-each` の描画完了を検知したい場合は、専用の完了マーカー
@@ -6461,7 +6466,7 @@ Haori.enhancers.register('choices', {init, refresh, destroy})
 
 ```javascript
 Haori.Core.dumpScope(element)
-Haori.version // '0.77.1'
+Haori.version // '0.77.2'
 ```
 
 `Haori.Haori` と `Haori.default` はグローバル自身への自己参照です

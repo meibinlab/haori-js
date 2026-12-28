@@ -738,7 +738,8 @@ export default abstract class Fragment {
       return Fragment.FRAGMENT_CACHE.get(node)!;
     }
     let fragment;
-    switch (node.nodeType) {
+    const nodeType = Fragment.readNodeType(node);
+    switch (nodeType) {
       case Node.ELEMENT_NODE:
         fragment = new ElementFragment(node as HTMLElement);
         break;
@@ -749,10 +750,28 @@ export default abstract class Fragment {
         fragment = new CommentFragment(node as Comment);
         break;
       default:
-        Log.warn('[Haori]', 'Unsupported node type:', node.nodeType);
+        Log.warn('[Haori]', 'Unsupported node type:', nodeType);
         return null;
     }
     return fragment;
+  }
+
+  /**
+   * ノードの種類を、`<form>` の名前付きの欄に隠されない方法で読みます。
+   *
+   * ブラウザは `<form>` の中の名前付きの欄を同じ名前のプロパティとして `<form>` に
+   * 持たせるため、`name="nodeType"` の欄があると `form.nodeType` は欄を返します
+   * （仕様「`name`」）。`Node.prototype` の getter を直接呼んで、本来の値を読みます。
+   *
+   * @param node 対象ノード
+   * @returns ノードの種類（`Node.ELEMENT_NODE` など）
+   */
+  private static readNodeType(node: Node): number {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      Node.prototype,
+      'nodeType',
+    )!;
+    return descriptor.get!.call(node) as number;
   }
 
   /**
@@ -1168,6 +1187,15 @@ export class ElementFragment extends Fragment {
    * だけを対象にします。複製では引き継ぎません（複製は自分の初期化で立てます）。
    */
   private initialized = false;
+
+  /**
+   * 自分の属性を反映している最中で、子の走査がまだ始まっていないかどうか。
+   *
+   * 描画の再評価は、これが立った要素の子へ降りません。子は、この後に始まる自分の
+   * 走査で、その時点の値を使って評価します（仕様「`data-fetch`」の「応答を
+   * バインドした後の描画の再評価も同じです」）。
+   */
+  private childInitializationPending = false;
 
   /** valueプロパティの値（複数選択 select は文字列配列を保持する） */
   private value: string | number | boolean | string[] | null = null;
@@ -2146,6 +2174,24 @@ export class ElementFragment extends Fragment {
    */
   public markInitialized(): void {
     this.initialized = true;
+  }
+
+  /**
+   * 子の走査を待っているかどうかを返します。
+   *
+   * @returns 自分の属性を反映している最中で、子の走査がまだ始まっていなければ true
+   */
+  public isChildInitializationPending(): boolean {
+    return this.childInitializationPending;
+  }
+
+  /**
+   * 子の走査を待っているかどうかを設定します。
+   *
+   * @param pending 子の走査を待っているなら true
+   */
+  public setChildInitializationPending(pending: boolean): void {
+    this.childInitializationPending = pending;
   }
 
   /**
@@ -3975,6 +4021,13 @@ export class ElementFragment extends Fragment {
       stringResult === null
         ? element.hasAttribute(targetName)
         : element.getAttribute(targetName) !== stringResult;
+    // `data-if` が偽のあいだエンジンが付けた `disabled` を、宣言が評価したら宣言の
+    // ものとして引き取る（印を外す）。`data-if` を宣言した要素自身の属性は
+    // `data-if` の判定より先に評価されるため、印を残すと、表示へ戻す処理が宣言の
+    // `disabled` まで外してしまう（仕様「`data-if-false` 分岐とフォーム送信」の
+    // 「`data-attr-disabled` の評価結果を含む」）。
+    const takesOverIfDisabled =
+      targetName === 'disabled' && element.hasAttribute(IF_DISABLED_MARKER);
     // 属性削除（評価結果が null / undefined / false / 未解決参照）となる場合も値を
     // 空へ揃える。属性だけを削除すると内部値（値収集や式評価が参照する値）が旧値の
     // まま残り、画面と送信内容が食い違う。仕様書は属性削除については未解決参照も
@@ -4030,6 +4083,7 @@ export class ElementFragment extends Fragment {
     if (
       !requiresRawAttributeWrite &&
       !requiresTargetAttributeWrite &&
+      !takesOverIfDisabled &&
       !requiresValuePropertyWrite &&
       !requiresCheckedPropertyWrite &&
       !requiresSelectedPropertyWrite
@@ -4081,6 +4135,9 @@ export class ElementFragment extends Fragment {
               : null;
         if (requiresRawAttributeWrite) {
           element.setAttribute(rawName, value);
+        }
+        if (takesOverIfDisabled) {
+          element.removeAttribute(IF_DISABLED_MARKER);
         }
         if (stringResult === null) {
           element.removeAttribute(targetName);
