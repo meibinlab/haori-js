@@ -485,6 +485,16 @@ export default class Expression {
   private static unresolvedReportScheduled = false;
 
   /**
+   * 子の走査を待っている要素の数。
+   *
+   * まだ走査していない子孫は、自分の `data-bind` を取り込む前に評価されることが
+   * あり、そこで宣言したキーが未解決参照として記録される。祖先の取得の応答が遅いと、
+   * 子孫の走査より先に描画が落ち着くため、待っている要素が残っているあいだは集約
+   * 報告を出さない（仕様「未解決参照の診断」）。
+   */
+  private static childScanWaitCount = 0;
+
+  /**
    * いずれかのスコープで供給されたことがあるキー名（開発モードのみ記録）。
    * 「このスコープには無いが別のスコープにはある」を判定するために使います。
    */
@@ -1137,6 +1147,33 @@ export default class Expression {
   }
 
   /**
+   * 子の走査を待ち始めたことを記録します。
+   *
+   * @return 戻り値はありません。
+   */
+  public static beginChildScanWait(): void {
+    this.childScanWaitCount++;
+  }
+
+  /**
+   * 子の走査を待ち終えたことを記録します。待っている要素が無くなったら、
+   * 見送っていた集約報告をスケジュールします。
+   *
+   * @return 戻り値はありません。
+   */
+  public static endChildScanWait(): void {
+    this.childScanWaitCount--;
+    // 要素を走査するたびに 0 へ戻るため、ためたものがある（開発モードで記録した）
+    // ときだけ予約する。本番で走査のたびに待ち合わせを作らないため。
+    if (
+      this.childScanWaitCount === 0 &&
+      this.pendingUnresolvedIdentifiers.size > 0
+    ) {
+      this.scheduleUnresolvedIdentifierReport();
+    }
+  }
+
+  /**
    * 未解決識別子の集約報告をスケジュールします。
    *
    * @return 戻り値はありません。
@@ -1158,7 +1195,10 @@ export default class Expression {
    * @return 戻り値はありません。
    */
   private static reportUnresolvedIdentifiers(): void {
-    if (this.pendingUnresolvedIdentifiers.size === 0) {
+    if (
+      this.pendingUnresolvedIdentifiers.size === 0 ||
+      this.childScanWaitCount > 0
+    ) {
       return;
     }
     const names = Array.from(this.pendingUnresolvedIdentifiers);

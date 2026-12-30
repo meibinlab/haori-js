@@ -2189,10 +2189,18 @@ export class ElementFragment extends Fragment {
   /**
    * 子の走査を待っているかどうかを設定します。
    *
+   * 待っている要素の数を `Expression` へ伝え、待っているあいだは開発モードの
+   * 集約警告を見送らせる（仕様「未解決参照の診断」）。立てたら必ず下ろすこと。
+   *
    * @param pending 子の走査を待っているなら true
    */
   public setChildInitializationPending(pending: boolean): void {
     this.childInitializationPending = pending;
+    if (pending) {
+      Expression.beginChildScanWait();
+    } else {
+      Expression.endChildScanWait();
+    }
   }
 
   /**
